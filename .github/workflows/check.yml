@@ -24,5 +24,6 @@ jobs:
       - name: Check against the client API
         run: |
           node scripts/stage.mjs tsps/client
+          cp scripts/register-assets.cjs tsps/client/tests/register-css.cjs
           yarn --cwd tsps/client typecheck
           yarn --cwd tsps/client test optimal-quest-guide-filter isometric-camera-plugin first-person-reticle-input tile-packs shortest-path-transports

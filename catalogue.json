@@ -144,7 +144,8 @@
         "value"
       ],
       "hasConfig": true,
-      "icon": true
+      "icon": true,
+      "sidebarIcon": true
     },
     {
       "id": "inventory-setups",
@@ -496,7 +497,8 @@
         "notes"
       ],
       "hasConfig": true,
-      "icon": true
+      "icon": true,
+      "sidebarIcon": true
     },
     {
       "id": "npc-indicators",
@@ -1139,7 +1141,8 @@
         "offline"
       ],
       "hasConfig": true,
-      "icon": true
+      "icon": true,
+      "sidebarIcon": true
     },
     {
       "id": "xp-tracker",
@@ -1157,7 +1160,8 @@
         "panel"
       ],
       "hasConfig": true,
-      "icon": true
+      "icon": true,
+      "sidebarIcon": true
     },
     {
       "id": "xp-globes",
@@ -1341,7 +1345,8 @@
         "guide",
         "optimal"
       ],
-      "icon": true
+      "icon": true,
+      "sidebarIcon": true
     },
     {
       "id": "isometric-camera",

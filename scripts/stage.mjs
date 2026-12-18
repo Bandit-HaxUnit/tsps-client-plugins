@@ -1,6 +1,6 @@
-// Overlay a reviewed checkout onto the TSPS client. Hub icons stay on GitHub.
+// Only icons also used in the sidebar are needed in the client.
 import "./check.mjs";
-import { copyFileSync, cpSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync, copyFileSync, cpSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 
@@ -8,7 +8,8 @@ const client = process.argv[2];
 assert.ok(client && existsSync(join(client, "runelite/client/plugins/Plugin.ts")), "Expected path to tsps/client");
 const target = join(client, "game/plugins");
 const tests = new Set();
-for (const directory of readdirSync("plugins")) {
+const catalogue = JSON.parse(readFileSync("catalogue.json", "utf8"));
+for (const {directory, sidebarIcon} of catalogue.plugins) {
     const source = join("plugins", directory);
     for (const file of readdirSync(source)) {
         if (file === "tests") {
@@ -17,7 +18,7 @@ for (const directory of readdirSync("plugins")) {
                 tests.add(test);
                 copyFileSync(join(source, file, test), join(client, "tests", test));
             }
-        } else if (!["icon.png", "ICON.md"].includes(file)) {
+        } else if (file !== "ICON.md" && (file !== "icon.png" || sidebarIcon)) {
             cpSync(join(source, file), join(target, directory, file), { recursive: true });
         }
     }
