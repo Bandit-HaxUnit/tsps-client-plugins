@@ -11,7 +11,7 @@ Optimal Quest Guide is a checklist. For step-by-step directions, use the separat
 
 ## How plugins reach players
 
-A client release includes a reviewed snapshot of the source and catalogue. The TSPS build creates a separate, content-hashed file for each registered plugin. Once the hub ships, players can open **Configuration → On demand** to enable one. A saved preference loads it on subsequent visits.
+A client release includes a reviewed snapshot of the source and catalogue. The TSPS build creates a separate, content-hashed file for each registered plugin. Once the hub ships, open **Configuration → Plugin hub** and select **Install** on a plugin card. Close the hub, choose **Installed** and switch the plugin on. Enabled plugins load on subsequent visits.
 
 Merging here does not immediately change running clients. The TSPS maintainers review the exact revision and include it in a client release. Browser code runs with client privileges, so every change requires review. Server plugins belong in [tsps-plugins](https://github.com/RSPSApp/tsps-plugins).
 
