@@ -35,17 +35,26 @@ async function main(): Promise<void> {
     await manager.setPluginEnabled(anti, false);
     assert.equal(clientPlugins.itemDragDelay([]), 0);
 
+    await manager.loadSettings(hider);
+    assert.equal(shouldRenderPlayerIndex(host, 2), true);
     await manager.setPluginEnabled(hider, true);
     assert.equal(shouldRenderPlayerIndex(host, 1), true);
     assert.equal(shouldRenderPlayerIndex(host, 2), false);
     assert.equal(clientPlugins.hideActor("npc", 10), false);
+    const stopping = manager.setPluginEnabled(hider, false);
+    assert.equal(shouldRenderPlayerIndex(host, 2), true, "disabled hooks must stop hiding players immediately");
+    await stopping;
+    await manager.setPluginEnabled(hider, true);
     config.setConfigValue(EntityHiderPlugin.config, "hideSelf", true);
     config.setConfigValue(EntityHiderPlugin.config, "hidePlayers", false);
     config.setConfigValue(EntityHiderPlugin.config, "hideNPCs", true);
     assert.equal(shouldRenderPlayerIndex(host, 1), false);
     assert.equal(shouldRenderPlayerIndex(host, 2), true);
     assert.equal(shouldRenderNpcFromMap(host, {} as any, 10), false);
-    await manager.remove(hider);
+    const removing = manager.remove(hider);
+    assert.equal(shouldRenderPlayerIndex(host, 1), true);
+    assert.equal(clientPlugins.hideActor("npc", 10), false);
+    await removing;
     assert.equal(shouldRenderPlayerIndex(host, 1), true);
     assert.equal(clientPlugins.hideActor("npc", 10), false);
 }

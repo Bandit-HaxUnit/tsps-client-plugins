@@ -39,6 +39,7 @@ export class EntityHiderPlugin extends Plugin {
     }
 
     hideActor(kind: "player" | "npc", index: number): boolean {
+        if (!this.isEnabled() || !this.isStarted()) return false;
         if (kind === "npc") return this.hideNPCs;
         const self = this.client.playerEcs.getIndexForServerId(this.client.controlledPlayerServerId);
         return index === self ? this.hideSelf : this.hidePlayers;
