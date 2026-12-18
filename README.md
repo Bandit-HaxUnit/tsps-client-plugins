@@ -4,6 +4,7 @@ This is the source repository for optional plugins in the [TSPS client](https://
 
 | Plugin | What it does | Service required |
 | --- | --- | --- |
+| [Isometric Camera](client/game/plugins/isometric) by grassygrassy | Switches to a fixed diagonal camera with quarter turns and adjustable pitch | None |
 | [Optimal Quest Guide](client/game/plugins/optimalquestguide) by cesoun | Shows quests in wiki order, colours progress and filters by skill requirements | None |
 
 Optimal Quest Guide is a checklist. For step-by-step directions, use the separate Quest Helper plugin. Most of its guides require the Quest Helper bridge.

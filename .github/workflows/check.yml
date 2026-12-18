@@ -28,4 +28,4 @@ jobs:
           cp client/tests/*.test.ts tsps/client/tests/
           cp catalogue.json tsps/client/game/plugins/hub-catalogue.json
           yarn --cwd tsps/client typecheck
-          yarn --cwd tsps/client test optimal-quest-guide-filter
+          yarn --cwd tsps/client test optimal-quest-guide-filter isometric-camera-plugin
