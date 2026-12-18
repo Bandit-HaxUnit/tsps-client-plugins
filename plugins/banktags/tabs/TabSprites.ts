@@ -1,9 +1,14 @@
+import newTab from "../sprites/new-tab.png";
+import downArrow from "../sprites/down-arrow.png";
+import upArrow from "../sprites/up-arrow.png";
+import tagTabActive from "../sprites/tag-tab-active.png";
+import tagTab from "../sprites/tag-tab.png";
 import { addSpriteOverride, removeSpriteOverride } from "../../../../widgets/gl/spriteOverrides";
 
 /**
  * RuneLite's TabSprites: the tab images, under sprite ids the cache doesn't use. The PNGs are
  * RuneLite's (runelite-client/src/main/resources/.../banktags/tabs, BSD-2-Clause: see
- * public/runelite/banktags/LICENSE).
+ * ../sprites/LICENSE).
  */
 export const TabSprites = {
     TAB_BACKGROUND: -201,
@@ -14,21 +19,16 @@ export const TabSprites = {
 } as const;
 
 const FILES: Record<number, string> = {
-    [TabSprites.TAB_BACKGROUND]: "tag-tab.png",
-    [TabSprites.TAB_BACKGROUND_ACTIVE]: "tag-tab-active.png",
-    [TabSprites.UP_ARROW]: "up-arrow.png",
-    [TabSprites.DOWN_ARROW]: "down-arrow.png",
-    [TabSprites.NEW_TAB]: "new-tab.png",
+    [TabSprites.TAB_BACKGROUND]: tagTab,
+    [TabSprites.TAB_BACKGROUND_ACTIVE]: tagTabActive,
+    [TabSprites.UP_ARROW]: upArrow,
+    [TabSprites.DOWN_ARROW]: downArrow,
+    [TabSprites.NEW_TAB]: newTab,
 };
-
-function url(file: string): string {
-    const base = (process.env.PUBLIC_URL ?? "").replace(/\/$/, "");
-    return `${base}/runelite/banktags/${file}`;
-}
 
 /** SpriteManager.addSpriteOverrides(TabSprites.values()). */
 export function addTabSprites(): void {
-    for (const [id, file] of Object.entries(FILES)) addSpriteOverride(Number(id), url(file));
+    for (const [id, file] of Object.entries(FILES)) addSpriteOverride(Number(id), file);
 }
 
 export function removeTabSprites(): void {

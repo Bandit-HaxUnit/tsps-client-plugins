@@ -23,6 +23,7 @@ for (const {directory, sidebarIcon} of catalogue.plugins) {
         }
     }
 }
+cpSync("tests", join(client, "tests"), { recursive: true });
 cpSync("shared", target, { recursive: true });
 copyFileSync("catalogue.json", join(target, "hub-catalogue.json"));
 console.log("Staged " + tests.size + " tests");

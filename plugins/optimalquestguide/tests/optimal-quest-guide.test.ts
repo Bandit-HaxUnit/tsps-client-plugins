@@ -16,6 +16,7 @@ import { ClientToolbar } from "@runelite/client/ui/ClientToolbar";
 import { GuideConfig } from "../game/plugins/optimalquestguide/GuideConfig";
 import { GuidePanel } from "../game/plugins/optimalquestguide/GuidePanel";
 import { GuidePlugin } from "../game/plugins/optimalquestguide/GuidePlugin";
+import "./hubFixture";
 import { HUB_PLUGINS } from "@runelite/client/plugins/hub";
 import {
     cssColor,

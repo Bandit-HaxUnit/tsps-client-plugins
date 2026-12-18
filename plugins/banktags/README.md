@@ -57,7 +57,7 @@ buttons and the tag tabs, as RuneLite's `MenuEntryAdded` does.
   - Tab options: new, import, rename (or merge), delete, export, change icon, reorder by drag.
   - The "tag tab tab", which lists every tab as an item.
   - The last open tab is remembered.
-  - The sprites are RuneLite's, in `public/runelite/banktags/`.
+  - The sprites are RuneLite's, in `sprites/`.
 - **Layouts:**
   - "Enable layout" on a tab. Its items can then be arranged freely by drag, with swap or insert
     following the bank's mode.

@@ -16,7 +16,7 @@ The same packages and assets are mirrored on `packages-v1` because browsers cann
 read GitHub release redirects cross-origin. No additional service is required.
 
 Compatible clients check the signed catalogue on startup. They verify each package
-before importing it and keep a bundled fallback for offline startup. Updates to plugin
+before importing it. If the catalogue is unavailable, the client starts without hub plugins. Updates to plugin
 code and new plugins using existing client APIs do not need a client build. See
 [local preview and tests](CONTRIBUTING.md#test-locally).
 
