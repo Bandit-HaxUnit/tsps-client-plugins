@@ -2,7 +2,7 @@
 
 Browse the [catalogue](catalogue.json) or [contribute a plugin](CONTRIBUTING.md). Each [plugin folder](plugins/) contains its source, documentation and any assets, tests and hub icon. Common helpers live in [shared](shared/).
 
-Open **Configuration → Plugin hub**, find a plugin and select **Install**. Close the hub, choose **Installed** and turn it on. New players start with no optional plugins. Removing a plugin keeps its settings.
+Open **Configuration → Plugin hub**, find a plugin and select **Install**. Close the hub, choose **Installed** and turn it on. The client selects which plugins are installed and enabled by default. Removing a plugin keeps its settings.
 
 - [Optimal Quest Guide](plugins/optimalquestguide) tracks progress in wiki order. It works without a service.
 - [Quest Helper](plugins/questhelper) gives step-by-step directions. Most guides require the Quest Helper bridge.
