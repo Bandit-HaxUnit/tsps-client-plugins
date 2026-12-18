@@ -102,4 +102,15 @@ const scaled: number[][][] = [];
 source.step = () => npcStep; render = 0; world.signature();
 world.draw({ overlayTextScale: () => ({ x: 2, y: 2 }), renderer: { drawPolygon: (points: number[][]) => scaled.push(points) } } as any);
 assert.equal(Math.max(...scaled.flat().map(([, y]) => y)), hullTop - 10, "the NPC arrow's head ends 10px above the hull at scale 2, not inside it");
+
+{
+    const reads: number[] = [];
+    const tracked = { ...geom, locModelPoints: (loc: any) => { reads.push(loc.tileX); return geom.locModelPoints(loc); } };
+    const nearby = { ...snapshot, objects: [3210, 3208, 3206].map(x => ({ ...snapshot.objects[0], x })) };
+    const anyObject = { targets: [{ kind: "object", id: 500 }] } as any;
+    worldArrowTips({ ...anyObject, hideWorldArrow: true }, nearby, tracked, undefined);
+    assert.deepEqual(reads, [], "a hidden arrow skips the model");
+    worldArrowTips(anyObject, nearby, tracked, undefined);
+    assert.deepEqual(reads, [3206], "only the closest target needs model points");
+}
 console.log("Quest Helper arrows passed");

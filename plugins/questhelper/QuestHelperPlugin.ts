@@ -7,8 +7,8 @@ import { Plugin, type PluginDescriptor } from "@runelite/client/plugins/Plugin";
 import { CLIENT_TOKEN, inject } from "@runelite/client/plugins/PluginInjector";
 import { ClientToolbar } from "@runelite/client/ui/ClientToolbar";
 import type { NavigationButton } from "@runelite/client/ui/NavigationButton";
+import * as connection from "../../../network/serverConnection/connection/send";
 import { encodeChunkedPluginMessage, ChunkedPluginMessageAssembler } from "../../../common/network/ChunkedPluginMessages";
-import { send } from "../../../network/serverConnection/connection/send";
 import { getLatestSkills, getLatestRunEnergy, subscribeBank } from "../../../network/ServerConnection";
 import type { OsrsClient } from "../../OsrsClient";
 import { ClientState } from "../../ClientState";
@@ -38,7 +38,8 @@ import { QuestHelperWait, collectHelperNpc, collectQuestHelperSnapshot } from ".
 import { OwnedTileHighlights, resolveTargetTiles, setQuestLocSizes } from "./QuestHelperHighlights";
 import { createQuestHelperNavigationButton, QuestHelperOverlay } from "./QuestHelperPanel";
 import { collectQuestHelperDefinitions } from "./QuestHelperDefinitions";
-import { collectQuestHelperGeometry, collectQuestHelperTerrain } from "./QuestHelperGeometry";
+import { collectQuestHelperGeometry, type HelperTerrain } from "./QuestHelperGeometry";
+import { QuestHelperSceneCache } from "./QuestHelperSceneCache";
 import { SnapshotReuse } from "./QuestHelperReuse";
 import {questDirection} from "./QuestHelperNavigation";
 import {MAX_RENDER_SIZE,QuestHelperMinimapArrowOverlay,QuestHelperWorldArrowOverlay} from "./QuestHelperArrows";
@@ -93,6 +94,7 @@ export class QuestHelperPlugin extends Plugin {
     private readonly assembly = new ChunkedPluginMessageAssembler();
     /** Large, rarely changing snapshot sections the server already holds (sent by digest). */
     private readonly reuse = new SnapshotReuse();
+    private readonly sceneCache = new QuestHelperSceneCache();
     private readonly events = new QuestHelperEvents();
     private readonly highlights = new OwnedTileHighlights(this.client.tileHighlightManager, 60001);
     /** DetailedQuestStep.currentRender: game ticks modulo MAX_RENDER_SIZE, for the flashing arrows. */
@@ -432,10 +434,11 @@ export class QuestHelperPlugin extends Plugin {
             else if (data.type === "error") {
                 // Whatever the server held may be gone (a stale reuse, a restart): send full sections next.
                 this.reuse.reset();
-                this.session.acceptError(data);
+                if (this.session.acceptError(data)) this.encoder?.close();
             }
         }
         catch (error) {
+            this.encoder?.close();
             this.session.fail(error instanceof Error ? error.message : "Invalid Quest Helper response.");
         }
     }
@@ -495,14 +498,17 @@ export class QuestHelperPlugin extends Plugin {
             const skills = getLatestSkills();
             if (!skills)
                 throw new QuestHelperWait("Waiting for server skill state.");
-            const snapshot = collectQuestHelperSnapshot(this.client, this.tick, ClientState, skills.skills, this.requiredVarbits);
+            let terrain: HelperTerrain | undefined;
+            const snapshot = collectQuestHelperSnapshot(this.client, this.tick, ClientState, skills.skills, this.requiredVarbits, (client, scene) => {
+                const data = this.sceneCache.read(client, scene, this.geometryRequested);
+                if (this.geometryRequested) terrain = data.terrain;
+                return data.objects;
+            });
             for (const item of [...snapshot.inventory, ...snapshot.equipment])
                 this.itemDefinitionIds.add(item.id);
             const definitions = collectQuestHelperDefinitions(this.client, { items: this.itemDefinitionIds, objects: this.objectDefinitionIds, npcs: this.npcDefinitionIds });
             const weight=getLatestRunEnergy()?.weight;
             const mouse=this.client.inputManager?{x:this.client.inputManager.mouseX,y:this.client.inputManager.mouseY}:undefined;
-            // The terrain is sampled with the snapshot but packed only when the server lacks it.
-            const terrain = this.geometryRequested ? collectQuestHelperTerrain(this.client, ClientState) : undefined;
             this.snapshot = { ...snapshot, ...definitions, mouse, weight, combatLevel:skills.combatLevel, bank: this.knownBank ? snapshot.bank : undefined, containers: { 93: snapshot.inventory, 94: snapshot.equipment, ...(this.knownBank ? { 95: snapshot.bank ?? [] } : {}) }, localPlayer: { ...snapshot.localPlayer, weight, combatLevel: skills.combatLevel }, geometry: this.geometryRequested ? collectQuestHelperGeometry(this.client, ClientState, false) : { x: 0, y: 0, mouse, width: this.client.renderer.canvas.width, height: this.client.renderer.canvas.height } };
             const events = this.events.drain();
             events.push({ type: "gameTick", tick: this.tick });
@@ -532,9 +538,28 @@ export class QuestHelperPlugin extends Plugin {
         if (config.autoOpenSidebar && this.nav) this.toolbar.openPanel(this.nav);
     }
     renderHud(): ReactNode { return createElement(QuestHelperOverlay, { plugin: this }); }
+    private readonly sendFrame = (frame: Record<string, unknown>) =>
+        connection.send({ type: "plugin_message", payload: { channel: "quest-helper", data: frame } });
+
+    // Older hosts expose only the synchronous codec. Keep the hub package usable there.
+    private readonly encoder = (() => {
+        const { PluginMessageEncoder } = connection as typeof connection & {
+            PluginMessageEncoder?: new (send: (frame: Record<string, unknown>) => void, fail: (message: string) => void) => {
+                encode(data: Record<string, unknown>): void;
+                close(): void;
+            };
+        };
+        return PluginMessageEncoder && new PluginMessageEncoder(this.sendFrame, message => this.session.fail(message));
+    })();
+
     private signal(data: unknown): void {
-        for (const frame of encodeChunkedPluginMessage(data as Record<string, unknown>))
-            send({ type: "plugin_message", payload: { channel: "quest-helper", data: frame } });
+        const request = data as Record<string, unknown>;
+        if (request.type === "close") {
+            this.sceneCache.clear();
+            this.encoder?.close();
+        }
+        if (request.type === "evaluate" && this.encoder) return this.encoder.encode(request);
+        for (const frame of encodeChunkedPluginMessage(request)) this.sendFrame(frame);
     }
     private record(event: OrderedClientEvent): void {
         if (!this.account || this.faulted)
@@ -544,6 +569,7 @@ export class QuestHelperPlugin extends Plugin {
         }
         catch (error) {
             this.faulted = true;
+            this.encoder?.close();
             this.session.fail((error as Error).message);
             this.highlights.clear();
         }
