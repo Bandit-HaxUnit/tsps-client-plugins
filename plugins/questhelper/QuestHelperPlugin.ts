@@ -549,7 +549,10 @@ export class QuestHelperPlugin extends Plugin {
                 close(): void;
             };
         };
-        return PluginMessageEncoder && new PluginMessageEncoder(this.sendFrame, message => this.session.fail(message));
+        return PluginMessageEncoder && new PluginMessageEncoder(this.sendFrame, (message): void => {
+            this.encoder?.close();
+            this.session.fail(message);
+        });
     })();
 
     private signal(data: unknown): void {
