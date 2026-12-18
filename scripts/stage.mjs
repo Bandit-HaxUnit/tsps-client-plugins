@@ -19,6 +19,9 @@ for (const {directory, sidebarIcon} of catalogue.plugins) {
                 copyFileSync(join(source, file, test), join(client, "tests", test));
             }
         } else if (file !== "ICON.md" && (file !== "icon.png" || sidebarIcon)) {
+            // The host reads these switches before the downloaded code can run.
+            if (["hd/HdWireframe.ts", "portraitmode/PortraitLayout.ts"].includes(directory + "/" + file)
+                && existsSync(join(target, directory, file))) continue;
             cpSync(join(source, file), join(target, directory, file), { recursive: true });
         }
     }
