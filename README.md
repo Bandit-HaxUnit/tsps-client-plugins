@@ -1,18 +1,15 @@
 # TSPS client plugins
 
-This is the source repository for optional plugins in the [TSPS client](https://github.com/RSPSApp/tsps). Browse [the catalogue](catalogue.json) or [contribute a plugin](CONTRIBUTING.md).
+Browse the [catalogue](catalogue.json) or [contribute a plugin](CONTRIBUTING.md). Each [plugin folder](plugins/) contains its source, documentation and any assets, tests and hub icon. Common helpers live in [shared](shared/).
 
-| Plugin | What it does | Service required |
-| --- | --- | --- |
-| [Isometric Camera](client/game/plugins/isometric) by grassygrassy | Switches to a fixed diagonal camera with quarter turns and adjustable pitch | None |
-| [Optimal Quest Guide](client/game/plugins/optimalquestguide) by cesoun | Shows quests in wiki order, colours progress and filters by skill requirements | None |
+Open **Configuration → Plugin hub**, find a plugin and select **Install**. Close the hub, choose **Installed** and turn it on. New players start with no optional plugins. Removing a plugin keeps its settings.
 
-Optimal Quest Guide is a checklist. For step-by-step directions, use the separate Quest Helper plugin. Most of its guides require the Quest Helper bridge.
+- [Optimal Quest Guide](plugins/optimalquestguide) tracks progress in wiki order. It works without a service.
+- [Quest Helper](plugins/questhelper) gives step-by-step directions. Most guides require the Quest Helper bridge.
+- [Isometric Camera](plugins/isometric) switches to a diagonal view and rotates in quarter turns.
 
-## How plugins reach players
+## Releases
 
-A client release includes a reviewed snapshot of the source and catalogue. The TSPS build creates a separate, content-hashed file for each registered plugin. Once the hub ships, open **Configuration → Plugin hub** and select **Install** on a plugin card. Close the hub, choose **Installed** and switch the plugin on. Enabled plugins load on subsequent visits.
+The [TSPS client](https://github.com/RSPSApp/tsps) builds reviewed snapshots of the plugin source and gameplay assets. The client downloads optional code from its own release when needed. Changes here reach players after a client update. [Server plugins](https://github.com/RSPSApp/tsps-plugins) have their own repository.
 
-Merging here does not immediately change running clients. The TSPS maintainers review the exact revision and include it in a client release. Browser code runs with client privileges, so every change requires review. Server plugins belong in [tsps-plugins](https://github.com/RSPSApp/tsps-plugins).
-
-Each plugin carries its own licence and asset credits.
+The hub reads card icons directly from this repository at the reviewed revision. Plugins without an icon share one [placeholder](missingicon.png) from [RuneLite](https://runelite.net/img/plugin-hub/missingicon.png). The [RuneLite Plugin Hub](https://github.com/runelite/plugin-hub) identifies the upstream repositories and revisions. See each ICON.md for the source and licence. TSPS code is covered by [LICENSE](LICENSE) with upstream notices retained in the plugin directories.

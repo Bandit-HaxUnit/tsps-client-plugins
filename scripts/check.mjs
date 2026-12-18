@@ -18,12 +18,18 @@ for (const plugin of catalogue.plugins) {
         assert.ok(!seen.has(value), "Duplicate " + value);
         seen.add(value);
     }
-    const files = readdirSync("client/game/plugins/" + plugin.directory);
-    assert.ok(files.includes("LICENSE") && files.includes("README.md"), plugin.id);
-    assert.ok(files.some(file => /Plugin\.tsx?$/.test(file)), plugin.id);
+    const files = readdirSync("plugins/" + plugin.directory);
+    assert.ok(files.includes("README.md"), plugin.id);
+    assert.match(plugin.entry, /^[A-Z][a-zA-Z0-9]*Plugin$/);
+    assert.ok(files.includes(plugin.entry + ".ts") || files.includes(plugin.entry + ".tsx"), plugin.id);
+    assert.equal(files.includes("icon.png"), plugin.icon, plugin.id);
+    if (plugin.icon) {
+        const png = readFileSync("plugins/" + plugin.directory + "/icon.png");
+        assert.equal(png.toString("hex", 0, 8), "89504e470d0a1a0a");
+        assert.ok(png.readUInt32BE(16) <= 48 && png.readUInt32BE(20) <= 72);
+        assert.ok(files.includes("ICON.md"), plugin.id);
+    }
 }
-assert.deepEqual(new Set(readdirSync("client/game/plugins")), directories);
-for (const directory of readdirSync("client/public")) {
-    assert.ok(directories.has(directory), "Unknown asset directory " + directory);
-}
-console.log("Checked " + ids.size + " client plugin(s)");
+assert.deepEqual(new Set(readdirSync("plugins")), directories);
+assert.equal(readFileSync("missingicon.png").toString("hex", 0, 8), "89504e470d0a1a0a");
+console.log("Checked " + ids.size + " client plugins");

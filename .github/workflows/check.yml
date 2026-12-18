@@ -23,9 +23,6 @@ jobs:
       - run: yarn --cwd tsps/client install --immutable
       - name: Check against the client API
         run: |
-          cp -R client/game/plugins/. tsps/client/game/plugins/
-          cp -R client/public/. tsps/client/public/
-          cp client/tests/*.test.ts tsps/client/tests/
-          cp catalogue.json tsps/client/game/plugins/hub-catalogue.json
+          node scripts/stage.mjs tsps/client
           yarn --cwd tsps/client typecheck
-          yarn --cwd tsps/client test optimal-quest-guide-filter isometric-camera-plugin
+          yarn --cwd tsps/client test optimal-quest-guide-filter isometric-camera-plugin first-person-reticle-input tile-packs shortest-path-transports
