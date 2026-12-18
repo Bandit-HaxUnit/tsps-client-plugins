@@ -4,6 +4,10 @@ import { readFileSync, readdirSync } from "node:fs";
 const catalogue = JSON.parse(readFileSync("catalogue.json", "utf8"));
 assert.equal(catalogue.format, 1);
 assert.ok(Array.isArray(catalogue.plugins) && catalogue.plugins.length);
+const allowedTags = new Set([
+    "Activities", "Camera", "Chat", "Combat", "Controls", "Graphics", "Indicators",
+    "Items", "Navigation", "Quality of Life (QoL)", "Quests", "Skills", "Utilities",
+]);
 const ids = new Set();
 const keys = new Set();
 const directories = new Set();
@@ -11,8 +15,10 @@ for (const plugin of catalogue.plugins) {
     for (const key of ["id", "name", "author", "description", "version", "directory", "configKey"]) {
         assert.ok(typeof plugin[key] === "string" && plugin[key].trim(), "Missing " + key);
     }
-    assert.ok(Array.isArray(plugin.tags) && plugin.tags.every(tag =>
-        typeof tag === "string" && tag.length && tag === tag.trim()), "Invalid tags for " + plugin.id);
+    assert.ok(Array.isArray(plugin.tags) && plugin.tags.length && plugin.tags.every(tag => allowedTags.has(tag)),
+        "Invalid tags for " + plugin.id);
+    assert.ok(plugin.keywords === undefined || (Array.isArray(plugin.keywords)
+        && plugin.keywords.every(word => typeof word === "string" && word.trim())), "Invalid keywords for " + plugin.id);
     assert.equal(new Set(plugin.tags).size, plugin.tags.length, "Duplicate tags for " + plugin.id);
     assert.match(plugin.id, /^[a-z][a-z0-9-]{0,63}$/);
     assert.match(plugin.directory, /^[a-z][a-z0-9-]*$/);
