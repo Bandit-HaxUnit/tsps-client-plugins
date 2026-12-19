@@ -304,6 +304,13 @@ export const ShortestPathConfig = ConfigGroup(
             section: "sectionSettings",
             default: true,
         }),
+        useAStar: ConfigItem({
+            name: "Use A* (experimental)",
+            description: "Use transport-aware A* on supported worker clients. Disable to compare with the original search.",
+            position: 36.5,
+            section: "sectionSettings",
+            default: false,
+        }),
         calculationCutoff: ConfigItem({
             name: "Calculation Cutoff",
             description: "The cutoff threshold in number of ticks (0.6 seconds) of no progress being made towards the path target before the calculation will be stopped",

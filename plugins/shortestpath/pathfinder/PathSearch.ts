@@ -10,6 +10,7 @@ import {
 
 /** A search request as it crosses to the worker: the config without the map, which the worker holds. */
 export type PathSearchRequest = {
+    readonly useAStar?: boolean;
     readonly start: number;
     readonly targets: readonly number[];
     /** Every usable transport; origin -1 marks a teleport. */

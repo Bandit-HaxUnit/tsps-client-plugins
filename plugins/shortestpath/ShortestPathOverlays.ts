@@ -2,7 +2,6 @@ import { GAUNTLET_ESCAPE_CRYSTAL } from "@runelite/api/gameval/ItemID";
 import { FONT_PLAIN_12 } from "../../../ui/fonts";
 import { drawSceneText, sceneFont, sceneScale } from "@runelite/client/ui/overlay/SceneOverlayText";
 import type { WidgetOverlay, WidgetOverlayDrawContext, WorldMapOverlayContext } from "../ClientPluginManager";
-import { argbToRgba } from "../npcindicators/NpcIndicatorsConfig";
 import type { ShortestPathPlugin } from "./ShortestPathPlugin";
 import { distanceBetween, unpackWorldPlane, unpackWorldX, unpackWorldY } from "./WorldPointUtil";
 
@@ -123,6 +122,11 @@ export function computeTeleportPulseRings(
         });
     }
     return rings;
+}
+
+// All path settings are ARGB. Zero alpha is an explicit choice, including after halving.
+function argbToRgba(argb: number): Rgba {
+    return [((argb >>> 16) & 255) / 255, ((argb >>> 8) & 255) / 255, (argb & 255) / 255, (argb >>> 24) / 255];
 }
 
 /** An ARGB colour with its alpha halved, as PathTileOverlay draws path tiles. */
@@ -349,9 +353,25 @@ abstract class FrameOverlay implements WidgetOverlay {
         return this.frame.signature;
     }
 
+    // Bound geometry before drawing so a moving path can use a partial HUD pass.
+    // Font and item sprite dimensions are only available during draw.
+    coverage(): Rect[] | undefined {
+        const frame = this.frame;
+        if (!frame || frame.texts.length || frame.sprites?.length) return undefined;
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        for (const shape of frame.shapes) {
+            const pad = shape.width ?? 1;
+            for (const [x, y] of shape.points) {
+                left = Math.min(left, x - pad); right = Math.max(right, x + pad);
+                top = Math.min(top, y - pad); bottom = Math.max(bottom, y + pad);
+            }
+        }
+        return Number.isFinite(left) ? [{ x: left, y: top, w: right - left, h: bottom - top }] : [];
+    }
+
     draw(context: WidgetOverlayDrawContext): Rect[] {
         const frame = this.frame ?? this.build();
-        this.frame = undefined;
+        // Multiple dirty rectangles reuse the same projection until the next signature.
         return drawFrame(context, frame);
     }
 
@@ -607,7 +627,7 @@ export class PathTileOverlay extends FrameOverlay {
                 for (const tile of tiles) {
                     const poly = tilePoly(tile.x, tile.y);
                     if (poly) frame.shapes.push({ points: poly, fill: color });
-                    pushCounter(i, project(tile.x + 0.5, tile.y + 0.5));
+                    if (counter !== "DISABLED") pushCounter(i, project(tile.x + 0.5, tile.y + 0.5));
                 }
                 pushTransportInfo(i, tiles);
             }

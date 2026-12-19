@@ -14,7 +14,7 @@ import type { SimpleMenuEntry } from "../../../ui/menu/MenuEngine";
 import type { MenuTransformContext } from "../../../ui/menu/menuTransforms";
 import { ClientState } from "../../ClientState";
 import type { OsrsClient } from "../../OsrsClient";
-import { fromLocalInstance, toLocalInstance, type InstanceScene, type WorldPoint } from "../../scene/worldPoint";
+import { fromLocalInstance, type InstanceScene, type WorldPoint } from "../../scene/worldPoint";
 import type { WidgetOverlay, WorldMapOverlayContext } from "../ClientPluginManager";
 import { ORBS_NOMAP_WORLDMAP, ORBS_WORLDMAP } from "../groundmarkers/GroundMarkerSharingManager";
 import { BankPickupProjection, type BankPickupResult } from "./pathfinder/BankPickupAnalysis";
@@ -30,7 +30,8 @@ import { loadBankDestinations, loadTransports, RESOURCE_DIR, type BankDestinatio
 import { drawWorldMapPath, PathMinimapOverlay, PathTileOverlay, type BankPickupHint } from "./ShortestPathOverlays";
 import { BankItemHighlightOverlay } from "./overlay/BankItemHighlightOverlay";
 import { TeleportHighlightOverlay } from "./overlay/TeleportHighlightOverlay";
-import { toRealPackedPoint } from "./InstanceWorldPoint";
+import { routingInputs } from "./RoutingInputs";
+import { InstanceTileIndex, toRealPackedPoint } from "./InstanceWorldPoint";
 import { CONFIG_GROUP, RESPAWN_POINT, ShortestPathConfig, type TeleportationItem } from "./ShortestPathConfig";
 import type { Transport } from "./transport/Transport";
 import { type Unlock } from "./transport/TransportItems";
@@ -162,6 +163,13 @@ export class ShortestPathPlugin extends Plugin {
     private respawnLoading: Promise<void> | undefined;
     /** Requirements snapshot from the most recent search, used for bank-pickup analysis. */
     private lastRequirements: Requirements | undefined;
+    private readonly instanceTiles = new InstanceTileIndex();
+    private prepared?: {
+        inputs: ReturnType<typeof routingInputs>;
+        rows: Transport[];
+        banks: BankDestination[];
+        edges: Pick<PathSearchRequest, "transports" | "bankedTransports" | "bankLocations" | "transportDestinations">;
+    };
     private readonly bankPickupProjection = new BankPickupProjection();
     /** Keeps the Respawn Point setting in step with the game (upstream RespawnService). */
     respawn: RespawnService | undefined;
@@ -258,6 +266,7 @@ export class ShortestPathPlugin extends Plugin {
         this.setTarget(UNDEFINED);
         this.overrides.clear();
         this.backend?.dispose();
+        this.prepared = undefined;
         this.backend = undefined;
         this.backendLoading = undefined;
     }
@@ -384,7 +393,7 @@ export class ShortestPathPlugin extends Plugin {
 
     /** The scene tiles showing a world point (several in an instance). */
     toLocalInstance(packed: number): WorldPoint[] {
-        return toLocalInstance(this.instanceScene(), { x: unpackWorldX(packed), y: unpackWorldY(packed), plane: unpackWorldPlane(packed) });
+        return this.instanceTiles.resolve(this.instanceScene(), { x: unpackWorldX(packed), y: unpackWorldY(packed), plane: unpackWorldPlane(packed) });
     }
 
     private player(): PlayerSnapshot {
@@ -397,8 +406,27 @@ export class ShortestPathPlugin extends Plugin {
 
     /** PathfinderConfig.refresh: the transports this account can use now, priced. */
     buildRequest(start: number, targets: readonly number[]): PathSearchRequest {
-        const requirements = new Requirements(this.player(), this.routingSettings());
-        this.lastRequirements = requirements;
+        const player = this.player(), settings = this.routingSettings();
+        if (!this.prepared || this.prepared.rows !== this.transports || this.prepared.banks !== this.bankDestinations
+            || !this.prepared.inputs.matches(player, settings)) {
+            const inputs = routingInputs(player, settings);
+            const requirements = new Requirements(inputs.player, inputs.settings);
+            const edges = this.prepareEdges(requirements);
+            this.lastRequirements = requirements;
+            this.prepared = { inputs, rows: this.transports, banks: this.bankDestinations, edges };
+        }
+        return {
+            start, targets, ...this.prepared.edges,
+            useAStar: !!this.setting("useAStar"),
+            bankVisitCost: Math.max(0, Number(this.setting("costBankVisit")) || 0),
+            avoidWilderness: !!this.setting("avoidWilderness"),
+            unreachableTargetDistance: Number(this.setting("unreachableTargetDistanceThreshold")) || 0,
+            collisionAwareBlockedTargets: !!this.setting("collisionAwareBlockedTargets"),
+            calculationCutoffMillis: (Number(this.setting("calculationCutoff")) || 0) * 600,
+        };
+    }
+
+    private prepareEdges(requirements: Requirements) {
         const transports: PathTransport[] = [];
         const bankedTransports: PathTransport[] = [];
         const destinations = new Set<number>();
@@ -431,19 +459,7 @@ export class ShortestPathPlugin extends Plugin {
                 bankLocations.push(bank.packed);
             }
         }
-        return {
-            start,
-            targets,
-            transports,
-            bankedTransports,
-            bankLocations,
-            bankVisitCost: Math.max(0, Number(this.setting("costBankVisit")) || 0),
-            transportDestinations: [...destinations],
-            avoidWilderness: !!this.setting("avoidWilderness"),
-            unreachableTargetDistance: Number(this.setting("unreachableTargetDistanceThreshold")) || 0,
-            collisionAwareBlockedTargets: !!this.setting("collisionAwareBlockedTargets"),
-            calculationCutoffMillis: (Number(this.setting("calculationCutoff")) || 0) * 600,
-        };
+        return { transports, bankedTransports, bankLocations, transportDestinations: [...destinations] };
     }
 
     private itemName(itemId: number): string {
@@ -535,7 +551,7 @@ export class ShortestPathPlugin extends Plugin {
     /** PathRenderState.getPathColor: calculating, unreachable or the path colour, as ARGB. */
     pathColor(): number {
         if (!this.isDone()) return Number(this.setting("colourPathCalculating")) >>> 0;
-        if (this.isPathUnreachable()) return Number(this.setting("colourPathUnreachable")) >>> 0;
+        if (this.activeSearch?.path.length && this.isPathUnreachable()) return Number(this.setting("colourPathUnreachable")) >>> 0;
         return Number(this.setting("colourPath")) >>> 0;
     }
 
@@ -652,6 +668,7 @@ export class ShortestPathPlugin extends Plugin {
     onGameStateChanged(event: GameStateChanged): void {
         const state = event.getGameState();
         if (state === GameState.LOGIN_SCREEN || state === GameState.HOPPING || state === GameState.CONNECTION_LOST) {
+            this.prepared = undefined;
             this.openItemPanels.clear();
             this.itemReplanPending = false;
             // Logging out zeroes every varp without a change event, and the next login only sends the non-zero ones.

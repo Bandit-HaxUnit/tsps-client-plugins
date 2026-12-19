@@ -791,3 +791,14 @@ const lPath = [
 }
 
 console.log("shortest-path-overlays: all assertions passed");
+
+for (const alpha of [0, 1, 128, 255]) {
+    const { renderer, log } = makeRenderer();
+    const plugin = makePlugin({ style: "TILES", path: lPath });
+    plugin.pathColor = () => (alpha << 24) | 0xff0000;
+    const overlay = new PathTileOverlay(plugin);
+    overlay.signature();
+    assert.equal(overlay.coverage()?.length, 1);
+    overlay.draw(makeOverlayContext(renderer));
+    assert.deepEqual(log.polygons[0].fill, [1, 0, 0, (alpha >> 1) / 255]);
+}
