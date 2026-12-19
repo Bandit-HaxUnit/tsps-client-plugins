@@ -295,11 +295,32 @@ export function computeOffMinimapArrow(
     return undefined;
 }
 
+function sameColor(a?: Rgba, b?: Rgba): boolean {
+    return a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3]);
+}
+
+// Compare stationary geometry directly before allocating the nested arrays
+// for a fresh signature. Text and sprite frames use the full signature.
+function sameGeometry(a: Frame, b: Frame): boolean {
+    if (a.texts.length || b.texts.length || a.sprites?.length || b.sprites?.length
+        || a.pulsePhase !== b.pulsePhase || a.shapes.length !== b.shapes.length) return false;
+    for (let i = 0; i < a.shapes.length; i++) {
+        const x = a.shapes[i], y = b.shapes[i];
+        if (x.width !== y.width || x.closed !== y.closed || !sameColor(x.fill, y.fill)
+            || !sameColor(x.stroke, y.stroke) || x.points.length !== y.points.length) return false;
+        for (let j = 0; j < x.points.length; j++) {
+            const u = x.points[j], v = y.points[j];
+            if (Math.round(u[0]) !== Math.round(v[0]) || Math.round(u[1]) !== Math.round(v[1])) return false;
+        }
+    }
+    return true;
+}
+
 function signatureOf(frame: Frame): string {
     const sprites = frame.sprites ?? [];
     if (frame.shapes.length + frame.texts.length + sprites.length === 0) return "";
     return JSON.stringify([
-        frame.shapes.map((s) => [s.points.map(([x, y]) => [Math.round(x), Math.round(y)]), s.fill, s.stroke, s.width]),
+        frame.shapes.map((s) => [s.points.map(([x, y]) => [Math.round(x), Math.round(y)]), s.fill, s.stroke, s.width, s.closed]),
         frame.texts.map((t) => [t.text, Math.round(t.x), Math.round(t.y), t.color, t.lift ?? 0]),
         sprites.length > 0 ? sprites.map((sp) => [Math.round(sp.x), Math.round(sp.y), sp.itemId, sp.scale]) : undefined,
         frame.pulsePhase,
@@ -378,7 +399,7 @@ abstract class FrameOverlay implements WidgetOverlay {
     private build(): Frame {
         const frame: Frame = { shapes: [], texts: [], sprites: [], signature: "" };
         if (this.plugin.isStarted() && this.plugin.isLoggedIn()) this.fill(frame);
-        frame.signature = signatureOf(frame);
+        frame.signature = this.frame && sameGeometry(frame, this.frame) ? this.frame.signature : signatureOf(frame);
         return frame;
     }
 

@@ -307,7 +307,7 @@ export const ShortestPathConfig = ConfigGroup(
         useAStar: ConfigItem({
             name: "Use A* (experimental)",
             description: "Use transport-aware A* on supported worker clients. Disable to compare with the original search.",
-            position: 36.5,
+            position: 36,
             section: "sectionSettings",
             default: false,
         }),
