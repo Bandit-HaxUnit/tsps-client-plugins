@@ -132,7 +132,7 @@ export function collectQuestHelperSnapshot(client: OsrsClient, tick: number, sce
     baseLevel: number;
     currentLevel: number;
     xp: number;
-}[], requiredVarbits: ReadonlySet<number>): ReadonlyClientSnapshot {
+}[], requiredVarbits: ReadonlySet<number>, readObjects = collectHelperSceneObjects): ReadonlyClientSnapshot {
     const tile = client.getControlledPlayerMovementTile();
     const playerIndex = client.playerEcs.getIndexForServerId(client.controlledPlayerServerId);
     if (!tile || playerIndex === undefined)
@@ -177,7 +177,7 @@ export function collectQuestHelperSnapshot(client: OsrsClient, tick: number, sce
             animation: client.playerEcs.getAnimActionSeqId(index), poseAnimation: client.playerEcs.getAnimMovementSeqId(index),
             orientation: client.playerEcs.getRotation(index), interactingIndex: client.playerEcs.getInteractionIndex(index) });
     }
-    const objects = collectHelperSceneObjects(client, scene);
+    const objects = readObjects(client, scene);
     const itemSlots = (inventory: OsrsClient["inventory"]) => inventory.getSlots().filter(slot => slot.itemId >= 0 && slot.quantity > 0).map(slot => ({ id: slot.itemId, quantity: slot.quantity, slot: slot.slot }));
     const widgets = collectHelperWidgets(client.widgetManager);
     const gender=client.playerEcs.getAppearance?.(playerIndex)?.gender;

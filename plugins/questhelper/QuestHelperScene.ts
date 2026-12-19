@@ -2,6 +2,7 @@ import type { OsrsClient } from "../../OsrsClient";
 
 /** CPU scene data retained by both native rendering backends. */
 export interface HelperSceneMap {
+    readonly sceneDataVersion?: symbol;
     borderSize: number;
     heightMapSize: number;
     heightMapData: Int16Array;
