@@ -92,7 +92,7 @@ function climateTone(kind: WeatherOptions["previewWeather"]): string {
 }
 
 function liveStatus(state: SettingsState): string {
-    const { enabled, loggedIn, renderer, frame, options, failed } = state;
+    const { enabled, loggedIn, renderer, frame, options, failed, world } = state;
     if (!enabled) return "Turn on Real Weather to apply these settings.";
     if (failed) return "Real Weather could not start. Switch it off and back on to retry.";
     if (!loggedIn) return "Log in to see the weather.";
@@ -103,6 +103,8 @@ function liveStatus(state: SettingsState): string {
     if (!fitsClimate(options.previewWeather, state)) return "This preset is unavailable here. Following the local forecast.";
     if (!frame.outdoor) return "You’re under cover. Weather continues outside.";
     if (options.previewWeather !== "Automatic" && options.previewWeather !== frame.kind) return "Applying the selected preset.";
+    // A shared world: the preset, season, clock and forecast settings below are the world's.
+    if (world) return world.preset === "Automatic" ? "Following this world's forecast" : "Weather set by this world";
     return options.previewWeather === "Automatic" ? "Following the local forecast" : "Manual weather";
 }
 
