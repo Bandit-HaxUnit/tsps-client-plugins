@@ -25,6 +25,10 @@ for (const {directory, sidebarIcon} of catalogue.plugins) {
             const hostWorker = directory === "shortestpath" && file === "pathfinder"
                 && existsSync(join(destination, "AStarFrontier.ts"));
             cpSync(join(source, file), destination, { recursive: true, force: !hostWorker });
+            if (hostWorker) {
+                const hints = "BankPickupAnalysis.ts";
+                copyFileSync(join(source, file, hints), join(destination, hints));
+            }
         }
     }
 }
