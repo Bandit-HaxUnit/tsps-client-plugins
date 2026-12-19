@@ -4,7 +4,7 @@ import { DEFAULT_ENVIRONMENT } from "../game/plugins/hd/HdEnvironment";
 import { sharedCycleHour, WeatherAtmosphere } from "../game/plugins/realweather/WeatherAtmosphere";
 import { regionAllowsWeather } from "../game/plugins/realweather/WeatherClimate";
 import { defaultWeatherOptions, Weather, weatherPresetEnabled, type WeatherOptions } from "../game/plugins/realweather/WeatherConfig";
-import { applyWorldWeather, isWorldSetting, readWorldWeather, SHARED_KEYS, WorldWeatherSync } from "../game/plugins/realweather/WorldWeather";
+import { applyWorldWeather, readWorldWeather, SHARED_KEYS, WorldWeatherSync } from "../game/plugins/realweather/WorldWeather";
 
 const defaults = defaultWeatherOptions();
 const mine: WeatherOptions = {
@@ -58,14 +58,21 @@ test("the forecast keeps the regional filter", () => {
 test("an unknown preset falls back to the forecast", () => {
     assert.equal(readWorldWeather({ shared: true, preset: "Frogs" })?.preset, "Automatic");
     assert.equal(readWorldWeather({ shared: true })?.preset, "Automatic");
+    assert.equal(readWorldWeather({ shared: true, preset: 7 })?.preset, "Automatic");
+});
+
+test("a world's preset is matched whatever its case or padding", () => {
+    // The world's setting is typed on the host panel: "rain" is Rain, not the forecast.
+    assert.equal(readWorldWeather({ shared: true, preset: "rain" })?.preset, "Rain");
+    assert.equal(readWorldWeather({ shared: true, preset: "  BLIZZARD " })?.preset, "Blizzard");
+    assert.equal(readWorldWeather({ shared: true, preset: "extreme FOG" })?.preset, "Extreme fog");
+    assert.equal(readWorldWeather({ shared: true, preset: "automatic" })?.preset, "Automatic");
 });
 
 test("two clocks started at different times agree on the hour", () => {
     const cycle = defaults.dayNightCycleMinutes;
     const now = Date.UTC(2026, 11, 19, 16, 51, 32);
-    // The same instant read by a client that just logged in and one that has played for hours,
-    // in different time zones: the wall clock is all the hour depends on.
-    assert.equal(sharedCycleHour(now, cycle), sharedCycleHour(now, cycle));
+    // The wall clock is all the hour depends on: not when a client started, nor its time zone.
     const start = sharedCycleHour(now, cycle);
     assert.ok(start >= 0 && start < 24);
     // A quarter of a cycle later the hour has moved six hours, and a whole cycle later it is back.
@@ -91,12 +98,6 @@ test("two clients that logged in at different times draw the same hour", () => {
     const apart = Math.abs(frame.hour - fresh.hour);
     assert.ok(Math.min(apart, 24 - apart) < 0.05, `hours ${frame.hour} and ${fresh.hour}`);
     assert.ok(Math.abs(fresh.hour - sharedCycleHour(later, options.dayNightCycleMinutes)) < 1e-6);
-});
-
-test("the panel knows which settings the world decides", () => {
-    for (const key of SHARED_KEYS) assert.equal(isWorldSetting(key), true, key);
-    assert.equal(isWorldSetting("previewWeather"), true);
-    for (const key of ["quality", "fog", "weatherAudio", "reducedEffects", "nightBrightness"]) assert.equal(isWorldSetting(key), false, key);
 });
 
 test("the plugin's options follow the world as it is set, changed and cleared", () => {

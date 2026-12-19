@@ -1,4 +1,4 @@
-import { defaultWeatherOptions, isWeatherPreset, type WeatherOptions, type WeatherPreset } from "./WeatherConfig";
+import { defaultWeatherOptions, isWeatherPreset, Weather, type WeatherOptions, type WeatherPreset } from "./WeatherConfig";
 
 /**
  * What a world asks of Real Weather: the client's `OsrsClient.worldWeather`, from the dataset the
@@ -19,16 +19,19 @@ export const SHARED_KEYS = [
     "sunShowers", "hailstorms", "fantasyWeather", "extremeWeather", "regionalLogic",
 ] as const satisfies readonly (keyof WeatherOptions)[];
 
-/** True for a setting the world decides on a shared world: the panel shows it as set by the world. */
-export function isWorldSetting(key: string): boolean {
-    return key === "previewWeather" || (SHARED_KEYS as readonly string[]).includes(key);
-}
-
 /** The client's value as a WorldWeather, or undefined on a world that leaves the weather alone. */
 export function readWorldWeather(value: unknown): WorldWeather | undefined {
     const row = value as { shared?: unknown; preset?: unknown } | null | undefined;
     if (row?.shared !== true) return undefined;
-    return { preset: isWeatherPreset(row.preset) ? row.preset : "Automatic" };
+    return { preset: presetNamed(row.preset) ?? "Automatic" };
+}
+
+/** The preset a world named, whatever its case or padding ("rain", " RAIN "); undefined for no preset. */
+function presetNamed(value: unknown): WeatherPreset | undefined {
+    if (isWeatherPreset(value)) return value;
+    if (typeof value !== "string") return undefined;
+    const name = value.trim().toLowerCase();
+    return Object.values(Weather).find((preset) => preset.toLowerCase() === name);
 }
 
 /** The player's options with the world's forecast: the settings in SHARED_KEYS and the preset. */
