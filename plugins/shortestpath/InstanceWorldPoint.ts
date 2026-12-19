@@ -150,3 +150,30 @@ export function toInstanceWorldPoints(
 }
 
 export { fromLocalInstance, toLocalInstance, type InstanceScene, type WorldPoint };
+
+/** The client replaces templateChunks on each instance rebuild. Index once
+ * in scene order, preserving repeated and rotated copies on every plane. */
+export class InstanceTileIndex {
+    private templates: InstanceScene["templates"] = null;
+    private readonly copies = new Map<number, { x: number; y: number; plane: number; rotation: number }[]>();
+
+    resolve(scene: InstanceScene, point: WorldPoint): WorldPoint[] {
+        if (scene.templates !== this.templates) {
+            this.templates = scene.templates;
+            this.copies.clear();
+            scene.templates?.forEach((columns, plane) => columns.forEach((column, cx) => column.forEach((packed, cy) => {
+                if (packed === -1 || packed === undefined) return;
+                const t = unpackTemplateChunk(packed);
+                const key = packWorldPoint(t.chunkX, t.chunkY, t.plane);
+                let list = this.copies.get(key);
+                if (!list) this.copies.set(key, list = []);
+                list.push({ x: cx * CHUNK_SIZE, y: cy * CHUNK_SIZE, plane, rotation: t.rotation });
+            })));
+        }
+        if (!scene.templates) return [point];
+        const list = this.copies.get(packWorldPoint(point.x >> 3, point.y >> 3, point.plane));
+        return list ? list.map(tile => rotateInChunk({
+            x: scene.baseX + tile.x + (point.x & 7), y: scene.baseY + tile.y + (point.y & 7), plane: tile.plane,
+        }, tile.rotation)) : [];
+    }
+}
