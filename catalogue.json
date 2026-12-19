@@ -1456,7 +1456,7 @@
       "id": "bug-report",
       "name": "Report a Bug",
       "author": "TSPS",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Opens a prefilled GitHub issue for the bug, also with ::bug.",
       "directory": "bugreport",
       "configKey": "bugreportplugin",
