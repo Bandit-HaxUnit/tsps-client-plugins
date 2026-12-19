@@ -108,6 +108,8 @@ function liveStatus(state: SettingsState): string {
     return options.previewWeather === "Automatic" ? "Following the local forecast" : "Manual weather";
 }
 
+const WORLD_HINT = "Set by this world.";
+
 function SelectSetting<K extends SelectKey>({ plugin, setting, value, disabled, label, hint, isChoiceEnabled }: {
     plugin: RealWeatherPlugin;
     setting: K;
@@ -244,6 +246,8 @@ export function WeatherPanel({ plugin }: { plugin: RealWeatherPlugin }) {
     const distortionPaused = weatherPaused || !options.weatherDistortion;
     const clockPaused = lightPaused && mistPaused && (skyEffectsPaused || options.skyEffectIntensity <= 0) &&
         (distortionPaused || options.distortionStrength <= 0) && (weatherPaused || !options.ambientMotes);
+    // On a world that shares its weather, the settings it decides are shown but cannot be changed.
+    const worldSet = !!state.world;
     const night = frame ? frame.night > 0.55 : options.previewTime === "Night" || options.previewTime === "Pre-dawn";
 
     return <div className="rl-config-panel rw-panel">
@@ -271,16 +275,16 @@ export function WeatherPanel({ plugin }: { plugin: RealWeatherPlugin }) {
 
         <section className="rl-config-panel" aria-label="Presets">
             <SelectSetting plugin={plugin} setting="previewWeather" value={options.previewWeather}
-                disabled={weatherPaused} label="Weather preset" hint={weatherPaused || !selectedFits ? undefined : presetHint(options)}
+                disabled={worldSet || weatherPaused} label="Weather preset" hint={worldSet ? WORLD_HINT : weatherPaused || !selectedFits ? undefined : presetHint(options)}
                 isChoiceEnabled={choice => choice === options.previewWeather || presetAllowed(choice)} />
             <div className="rw-quick" aria-label="Quick weather presets" role="group">
-                {QUICK_PRESETS.map(([value, label]) => <button key={value} type="button" className="rl-sidebar-text-button" disabled={weatherPaused || !presetAllowed(value)}
+                {QUICK_PRESETS.map(([value, label]) => <button key={value} type="button" className="rl-sidebar-text-button" disabled={worldSet || weatherPaused || !presetAllowed(value)}
                     aria-pressed={options.previewWeather === value && selectedFits} onClick={() => plugin.setWeatherSetting("previewWeather", value)}>
                     {label}
                 </button>)}
             </div>
             <SelectSetting plugin={plugin} setting="previewTime" value={options.previewTime}
-                disabled={clockPaused} label="Time of day" />
+                disabled={worldSet || clockPaused} label="Time of day" hint={worldSet ? WORLD_HINT : undefined} />
         </section>
 
         <SettingsSection title="Lighting &amp; weather" initiallyOpen>
@@ -306,19 +310,19 @@ export function WeatherPanel({ plugin }: { plugin: RealWeatherPlugin }) {
 
         <SettingsSection title="Forecast &amp; weather types">
             <ToggleSetting plugin={plugin} setting="regionalLogic" value={options.regionalLogic}
-                disabled={weatherPaused} hint={WeatherConfig.items.regionalLogic.description} />
+                disabled={worldSet || weatherPaused} hint={worldSet ? WORLD_HINT : WeatherConfig.items.regionalLogic.description} />
             <ToggleSetting plugin={plugin} setting="showForecast" value={options.showForecast} disabled={weatherPaused} />
             <SelectSetting plugin={plugin} setting="weatherVolatility" value={options.weatherVolatility}
-                disabled={weatherPaused} hint={WeatherConfig.items.weatherVolatility.description} />
-            <NumberSetting plugin={plugin} setting="weatherChangeMinutes" value={options.weatherChangeMinutes} disabled={weatherPaused} />
+                disabled={worldSet || weatherPaused} hint={worldSet ? WORLD_HINT : WeatherConfig.items.weatherVolatility.description} />
+            <NumberSetting plugin={plugin} setting="weatherChangeMinutes" value={options.weatherChangeMinutes} disabled={worldSet || weatherPaused} />
             <NumberSetting plugin={plugin} setting="weatherTransitionSeconds" value={options.weatherTransitionSeconds} disabled={weatherPaused} />
-            <SelectSetting plugin={plugin} setting="season" value={options.season} disabled={weatherPaused} />
-            <ToggleSetting plugin={plugin} setting="sunShowers" value={options.sunShowers} disabled={weatherPaused} />
-            <ToggleSetting plugin={plugin} setting="hailstorms" value={options.hailstorms} disabled={weatherPaused} />
+            <SelectSetting plugin={plugin} setting="season" value={options.season} disabled={worldSet || weatherPaused} hint={worldSet ? WORLD_HINT : undefined} />
+            <ToggleSetting plugin={plugin} setting="sunShowers" value={options.sunShowers} disabled={worldSet || weatherPaused} hint={worldSet ? WORLD_HINT : undefined} />
+            <ToggleSetting plugin={plugin} setting="hailstorms" value={options.hailstorms} disabled={worldSet || weatherPaused} hint={worldSet ? WORLD_HINT : undefined} />
             <ToggleSetting plugin={plugin} setting="extremeWeather" value={options.extremeWeather}
-                disabled={weatherPaused} hint={WeatherConfig.items.extremeWeather.description} />
+                disabled={worldSet || weatherPaused} hint={worldSet ? WORLD_HINT : WeatherConfig.items.extremeWeather.description} />
             <ToggleSetting plugin={plugin} setting="fantasyWeather" value={options.fantasyWeather}
-                disabled={weatherPaused} hint={WeatherConfig.items.fantasyWeather.description} />
+                disabled={worldSet || weatherPaused} hint={worldSet ? WORLD_HINT : WeatherConfig.items.fantasyWeather.description} />
         </SettingsSection>
 
         <SettingsSection title="Visual effects">
@@ -336,9 +340,9 @@ export function WeatherPanel({ plugin }: { plugin: RealWeatherPlugin }) {
         </SettingsSection>
 
         <SettingsSection title="Clock &amp; wind">
-            <SelectSetting plugin={plugin} setting="timeMode" value={options.timeMode} disabled={clockPaused} />
+            <SelectSetting plugin={plugin} setting="timeMode" value={options.timeMode} disabled={worldSet || clockPaused} hint={worldSet ? WORLD_HINT : undefined} />
             <NumberSetting plugin={plugin} setting="dayNightCycleMinutes" value={options.dayNightCycleMinutes}
-                disabled={clockPaused || options.timeMode === "Local time"} />
+                disabled={worldSet || clockPaused || options.timeMode === "Local time"} />
             <SelectSetting plugin={plugin} setting="windDirection" value={options.windDirection} disabled={weatherPaused} />
         </SettingsSection>
 

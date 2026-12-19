@@ -1,6 +1,6 @@
 import { ConfigGroup, ConfigItem, ConfigSection, type ConfigItemDef, type ConfigOf } from "@runelite/client/config/ConfigItem";
 
-const Weather = {
+export const Weather = {
     Automatic: "Automatic",
     Sunny: "Clear",
     Overcast: "Overcast",
@@ -193,6 +193,11 @@ export const WeatherConfig = {
 type WeatherSettings = ConfigOf<typeof WeatherConfig>;
 
 export interface WeatherOptions {
+    /**
+     * Set only on a world that shares its weather (WorldWeather.ts): the day/night cycle is read
+     * from the wall clock, so every client is at the same hour. Not a saved setting.
+     */
+    readonly sharedClock?: boolean;
     readonly previewWeather: WeatherPreset;
     readonly previewTime: TimePreset;
     readonly lighting: boolean;

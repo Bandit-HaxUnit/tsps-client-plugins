@@ -18,7 +18,7 @@ import type { AtmosphereFrame } from "./WeatherAtmosphere";
 import { readWeatherOptions, WeatherConfig, type WeatherOptions } from "./WeatherConfig";
 import { WeatherPanel } from "./WeatherPanel";
 import { clearWeatherFrame } from "./WeatherSceneLighting";
-import { applyWorldWeather, readWorldWeather, type WorldWeather } from "./WorldWeather";
+import { WorldWeatherSync } from "./WorldWeather";
 import { WeatherWebGL } from "./webgl/WeatherWebGL";
 
 type WeatherSetting = keyof typeof WeatherConfig.items;
@@ -40,12 +40,10 @@ export class RealWeatherPlugin extends Plugin {
     private readonly client = inject<OsrsClient>(CLIENT_TOKEN);
     private readonly config = this.configManager.getConfig(WeatherConfig);
     private readonly audio = new WeatherAudio();
-    /** The player's own settings, as saved. */
-    private own = readWeatherOptions(this.config);
-    /** What is drawn: `own`, with the world's forecast on a world that shares its weather. */
-    private options = this.own;
-    private world?: WorldWeather;
-    private worldSource: unknown;
+    /** The player's saved settings, and what is drawn on a world that shares its weather. */
+    private readonly shared = new WorldWeatherSync(readWeatherOptions(this.config));
+    /** What is drawn: the player's options, with the world's forecast on a shared world. */
+    private options = this.shared.options;
     private webgl?: { renderer: WebGLOsrsRenderer; weather: WeatherWebGL };
     private frame?: AtmosphereFrame;
     private frameRenderer?: OsrsRendererType;
@@ -88,22 +86,17 @@ export class RealWeatherPlugin extends Plugin {
     }
 
     private readOptions(): void {
-        this.own = readWeatherOptions(this.config);
-        this.options = applyWorldWeather(this.own, this.world);
+        this.options = this.shared.setOwn(readWeatherOptions(this.config));
     }
 
     /**
      * A world can share its weather (tsps docs/real-weather.md): the client keeps what the server
-     * sent as `worldWeather`, a new object each time it changes. Checked here, once a frame, so a
-     * weather the world sets mid-session shows without a relog. `options` keeps its identity until
-     * something changes, because the forecast and atmosphere compare it by reference.
+     * sent as `worldWeather`. Checked once a frame, so a weather the world sets mid-session shows
+     * without a relog. `options` keeps its identity until something changes, because the forecast
+     * and atmosphere compare it by reference. Nothing is written to the player's config.
      */
     private syncWorld(): void {
-        const source = (this.client as { worldWeather?: unknown }).worldWeather;
-        if (source === this.worldSource) return;
-        this.worldSource = source;
-        this.world = readWorldWeather(source);
-        this.options = applyWorldWeather(this.own, this.world);
+        this.options = this.shared.sync((this.client as { worldWeather?: unknown }).worldWeather);
     }
 
     realWeather(): WeatherOptions | undefined {
@@ -163,7 +156,7 @@ export class RealWeatherPlugin extends Plugin {
             frame,
             options: this.isStarted() ? this.options : readWeatherOptions(this.config),
             /** Set on a world that shares its weather: the forecast settings are the world's. */
-            world: this.isStarted() ? this.world : undefined,
+            world: this.isStarted() ? this.shared.world : undefined,
             failed: this.pluginManager.getState(this) === "failed",
         };
     }

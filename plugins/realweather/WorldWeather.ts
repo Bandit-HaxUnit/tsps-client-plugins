@@ -19,6 +19,11 @@ export const SHARED_KEYS = [
     "sunShowers", "hailstorms", "fantasyWeather", "extremeWeather", "regionalLogic",
 ] as const satisfies readonly (keyof WeatherOptions)[];
 
+/** True for a setting the world decides on a shared world: the panel shows it as set by the world. */
+export function isWorldSetting(key: string): boolean {
+    return key === "previewWeather" || (SHARED_KEYS as readonly string[]).includes(key);
+}
+
 /** The client's value as a WorldWeather, or undefined on a world that leaves the weather alone. */
 export function readWorldWeather(value: unknown): WorldWeather | undefined {
     const row = value as { shared?: unknown; preset?: unknown } | null | undefined;
@@ -33,9 +38,60 @@ export function applyWorldWeather(player: WeatherOptions, world: WorldWeather | 
     const options: Record<string, unknown> = { ...player };
     for (const key of SHARED_KEYS) options[key] = defaults[key];
     options.previewWeather = world.preset;
+    // One day/night cycle for everyone, read from the wall clock (WeatherAtmosphere.sharedCycleHour).
+    options.sharedClock = true;
     if (world.preset !== "Automatic") {
-        // A world's weather shows whatever the player's pattern toggles would have filtered out.
+        // A world's weather is the weather everywhere: the pattern toggles and the regional filter
+        // (no snow in a desert, sandstorms only in one) would each drop it for some players.
         options.sunShowers = options.hailstorms = options.fantasyWeather = options.extremeWeather = true;
+        options.regionalLogic = false;
     }
     return options as unknown as WeatherOptions;
+}
+
+/**
+ * The plugin's options on any world: the player's own, and what is drawn. It is given the player's
+ * options and the client's `worldWeather` and never writes either, so a shared world changes
+ * nothing that is saved: when sharing stops, the player's own options are what is drawn again.
+ */
+export class WorldWeatherSync {
+    private own: WeatherOptions;
+    private source: unknown;
+    private current?: WorldWeather;
+    private applied: WeatherOptions;
+
+    constructor(own: WeatherOptions) {
+        this.own = own;
+        this.applied = own;
+    }
+
+    /** The world in charge, if any. */
+    get world(): WorldWeather | undefined {
+        return this.current;
+    }
+
+    /** What is drawn. The same object until the player's options or the world's value change. */
+    get options(): WeatherOptions {
+        return this.applied;
+    }
+
+    /** The player changed a setting (or the plugin started): their options, read from config. */
+    setOwn(own: WeatherOptions): WeatherOptions {
+        this.own = own;
+        this.applied = applyWorldWeather(own, this.current);
+        return this.applied;
+    }
+
+    /**
+     * The client's `worldWeather` as it is now, a new object each time the server sends one. Cheap
+     * enough to call every frame: nothing is rebuilt unless the value is a different one.
+     */
+    sync(source: unknown): WeatherOptions {
+        if (source !== this.source) {
+            this.source = source;
+            this.current = readWorldWeather(source);
+            this.applied = applyWorldWeather(this.own, this.current);
+        }
+        return this.applied;
+    }
 }
