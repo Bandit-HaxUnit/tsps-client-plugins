@@ -1,9 +1,6 @@
 import { defaultWeatherOptions, isWeatherPreset, Weather, type WeatherOptions, type WeatherPreset } from "./WeatherConfig";
 
-/**
- * What a world asks of Real Weather: the client's `OsrsClient.worldWeather`, from the dataset the
- * server's Real Weather plugin sends (tsps server/plugins/world/RealWeather.plugin.js).
- */
+/** Forecast settings received from the server on the real-weather channel. */
 export interface WorldWeather {
     /** "Automatic" follows the regional forecast; anything else is the weather everywhere. */
     readonly preset: WeatherPreset;
@@ -54,12 +51,11 @@ export function applyWorldWeather(player: WeatherOptions, world: WorldWeather | 
 
 /**
  * The plugin's options on any world: the player's own, and what is drawn. It is given the player's
- * options and the client's `worldWeather` and never writes either, so a shared world changes
+ * options and the server's message and never writes either, so a shared world changes
  * nothing that is saved: when sharing stops, the player's own options are what is drawn again.
  */
 export class WorldWeatherSync {
     private own: WeatherOptions;
-    private source: unknown;
     private current?: WorldWeather;
     private applied: WeatherOptions;
 
@@ -85,15 +81,11 @@ export class WorldWeatherSync {
         return this.applied;
     }
 
-    /**
-     * The client's `worldWeather` as it is now, a new object each time the server sends one. Cheap
-     * enough to call every frame: nothing is rebuilt unless the value is a different one.
-     */
     sync(source: unknown): WeatherOptions {
-        if (source !== this.source) {
-            this.source = source;
-            this.current = readWorldWeather(source);
-            this.applied = applyWorldWeather(this.own, this.current);
+        const next = readWorldWeather(source);
+        if (next?.preset !== this.current?.preset) {
+            this.current = next;
+            this.applied = applyWorldWeather(this.own, next);
         }
         return this.applied;
     }

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { GameState } from "@runelite/api/GameState";
+import { GameStateChanged, PluginMessage } from "@runelite/api/events";
 import { test } from "node:test";
 import { DEFAULT_ENVIRONMENT } from "../game/plugins/hd/HdEnvironment";
 import { sharedCycleHour, WeatherAtmosphere } from "../game/plugins/realweather/WeatherAtmosphere";
@@ -102,38 +104,58 @@ test("two clients that logged in at different times draw the same hour", () => {
 
 test("the plugin's options follow the world as it is set, changed and cleared", () => {
     const saved = { ...mine };
-    const client: { worldWeather?: unknown } = {};
+    let message: unknown;
     const sync = new WorldWeatherSync(mine);
     // No world: the player's own options, the same object every frame.
-    assert.equal(sync.sync(client.worldWeather), mine);
-    assert.equal(sync.sync(client.worldWeather), mine);
+    assert.equal(sync.sync(message), mine);
+    assert.equal(sync.sync(message), mine);
     assert.equal(sync.world, undefined);
     // The world starts sharing: applied once, then the same object every frame.
-    client.worldWeather = { shared: true, preset: "Automatic" };
-    const first = sync.sync(client.worldWeather);
+    message = { shared: true, preset: "Automatic" };
+    const first = sync.sync(message);
     assert.notEqual(first, mine);
     assert.equal(first.season, defaults.season);
-    assert.equal(sync.sync(client.worldWeather), first);
+    assert.equal(sync.sync(message), first);
     assert.equal(sync.options, first);
     assert.equal(sync.world?.preset, "Automatic");
-    // The world sets a weather mid-session: the server sends a new row, so a new object.
-    client.worldWeather = { shared: true, preset: "Blizzard" };
-    const storm = sync.sync(client.worldWeather);
+    // The world sets a weather mid-session: the server sends a new message, so a new object.
+    message = { shared: true, preset: "Blizzard" };
+    const storm = sync.sync(message);
     assert.notEqual(storm, first);
     assert.equal(storm.previewWeather, "Blizzard");
-    assert.equal(sync.sync(client.worldWeather), storm);
+    assert.equal(sync.sync(message), storm);
     // The player changes a look setting meanwhile: kept; a forecast setting: still the world's.
     const changed = sync.setOwn({ ...mine, quality: "High", season: "Summer" });
     assert.equal(changed.quality, "High");
     assert.equal(changed.season, defaults.season);
     assert.equal(changed.previewWeather, "Blizzard");
     // Sharing stops: what the player saved is what is drawn again.
-    client.worldWeather = undefined;
-    const back = sync.sync(client.worldWeather);
+    message = undefined;
+    const back = sync.sync(message);
     assert.equal(back.season, "Summer");
     assert.equal(back.previewWeather, "Storm");
     assert.equal(back.sharedClock, undefined);
     assert.equal(sync.world, undefined);
     // The player's own options were never written to.
     assert.deepEqual(mine, saved);
+});
+
+test("weather messages stay scoped to the active world", () => {
+    Object.assign(globalThis, { self: globalThis });
+    const { RealWeatherPlugin } = require("../game/plugins/realweather/RealWeatherPlugin");
+    const shared = new WorldWeatherSync(mine);
+    const plugin = Object.assign(Object.create(RealWeatherPlugin.prototype), {
+        shared, options: mine, client: { isLoggedIn: () => true },
+    });
+    const rain = { shared: true, preset: "Rain" };
+    plugin.onPluginMessage(new PluginMessage("unrelated", rain));
+    assert.equal(plugin.options, mine);
+    for (const state of [GameState.HOPPING, GameState.LOGIN_SCREEN]) {
+        plugin.onPluginMessage(new PluginMessage("real-weather", rain));
+        assert.equal(plugin.options.previewWeather, "Rain");
+        plugin.onGameStateChanged(new GameStateChanged(GameState.LOADING));
+        assert.equal(plugin.options.previewWeather, "Rain");
+        plugin.onGameStateChanged(new GameStateChanged(state));
+        assert.equal(plugin.options, mine);
+    }
 });

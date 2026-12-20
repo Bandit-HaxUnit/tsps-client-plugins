@@ -20,5 +20,9 @@ sees the same weather.
 - **Nothing of yours is changed.** Your saved settings are not written to. When the world stops
   sharing, they are what you see again.
 
-How the weather looks stays yours: quality, fog, sounds, reduced effects, the sky effects. Switching
-the plugin off still switches the weather off.
+Quality, fog, sounds and reduced effects stay under your control. A host can require Real Weather
+under **Client → Required plugins** for the visit. Otherwise you can turn it on or off yourself.
+
+The server sends the forecast settings on the `real-weather` plugin channel. Enabling the plugin
+while logged in sends a read-only `{ type: "get" }` request for the current settings. Hopping,
+logging out or disabling the plugin clears the override.

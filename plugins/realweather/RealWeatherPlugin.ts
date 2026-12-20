@@ -1,4 +1,6 @@
-import type { ConfigChanged, GameStateChanged } from "@runelite/api/events";
+import type { ConfigChanged, GameStateChanged, PluginMessage } from "@runelite/api/events";
+import { GameState } from "@runelite/api/GameState";
+import { send } from "../../../network/serverConnection/connection/send";
 import { ConfigManager } from "@runelite/client/config/ConfigManager";
 import { Plugin, type PluginDescriptor } from "@runelite/client/plugins/Plugin";
 import { openConfiguration } from "@runelite/client/plugins/config/configurationRequests";
@@ -22,6 +24,7 @@ import { WorldWeatherSync } from "./WorldWeather";
 import { WeatherWebGL } from "./webgl/WeatherWebGL";
 
 type WeatherSetting = keyof typeof WeatherConfig.items;
+const CHANNEL = "real-weather";
 const STALE_FRAME_MS = 2500;
 
 export class RealWeatherPlugin extends Plugin {
@@ -59,9 +62,14 @@ export class RealWeatherPlugin extends Plugin {
             .onClick(() => openConfiguration(RealWeatherPlugin))
             .build();
         this.toolbar.addNavigation(this.navigation);
+        // The login message may have arrived before the plugin was enabled or downloaded.
+        if (this.client.isLoggedIn()) {
+            send({ type: "plugin_message", payload: { channel: CHANNEL, data: { type: "get" } } });
+        }
     }
 
     protected override async shutDown(): Promise<void> {
+        this.options = this.shared.sync(undefined);
         this.audio.stop();
         if (this.client.renderer) clearWeatherFrame(this.client.renderer);
         this.webgl?.weather.dispose();
@@ -70,7 +78,11 @@ export class RealWeatherPlugin extends Plugin {
         if (this.navigation) this.toolbar.removeNavigation(this.navigation);
     }
 
-    onGameStateChanged(_event: GameStateChanged): void {
+    onGameStateChanged(event: GameStateChanged): void {
+        const state = event.getGameState();
+        if (state === GameState.LOGIN_SCREEN || state === GameState.HOPPING) {
+            this.options = this.shared.sync(undefined);
+        }
         // The world still renders while map loading or reconnecting.
         if (this.client.isLoggedIn()) return;
         this.audio.stop();
@@ -89,19 +101,13 @@ export class RealWeatherPlugin extends Plugin {
         this.options = this.shared.setOwn(readWeatherOptions(this.config));
     }
 
-    /**
-     * A world can share its weather (tsps docs/real-weather.md): the client keeps what the server
-     * sent as `worldWeather`. Checked once a frame, so a weather the world sets mid-session shows
-     * without a relog. `options` keeps its identity until something changes, because the forecast
-     * and atmosphere compare it by reference. Nothing is written to the player's config.
-     */
-    private syncWorld(): void {
-        this.options = this.shared.sync((this.client as { worldWeather?: unknown }).worldWeather);
+    onPluginMessage(event: PluginMessage): void {
+        if (event.channel !== CHANNEL || event.name || typeof event.data.shared !== "boolean") return;
+        this.options = this.shared.sync(event.data);
     }
 
     realWeather(): WeatherOptions | undefined {
         if (!this.isStarted()) return undefined;
-        this.syncWorld();
         return this.options;
     }
 
