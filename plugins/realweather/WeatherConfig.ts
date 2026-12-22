@@ -1,6 +1,6 @@
 import { ConfigGroup, ConfigItem, ConfigSection, type ConfigItemDef, type ConfigOf } from "@runelite/client/config/ConfigItem";
 
-const Weather = {
+export const Weather = {
     Automatic: "Automatic",
     Sunny: "Clear",
     Overcast: "Overcast",
@@ -41,7 +41,7 @@ const Wind = {
 const Season = { Automatic: "Automatic", Spring: "Spring", Summer: "Summer", Autumn: "Autumn", Winter: "Winter" } as const;
 
 type Value<T> = T[keyof T];
-type WeatherPreset = Value<typeof Weather>;
+export type WeatherPreset = Value<typeof Weather>;
 type TimePreset = Value<typeof Time>;
 export type WeatherKind = Exclude<WeatherPreset, "Automatic">;
 export type WeatherSeason = Exclude<Value<typeof Season>, "Automatic">;
@@ -193,6 +193,11 @@ export const WeatherConfig = {
 type WeatherSettings = ConfigOf<typeof WeatherConfig>;
 
 export interface WeatherOptions {
+    /**
+     * Set only on a world that shares its weather (WorldWeather.ts): the day/night cycle is read
+     * from the wall clock, so every client is at the same hour. Not a saved setting.
+     */
+    readonly sharedClock?: boolean;
     readonly previewWeather: WeatherPreset;
     readonly previewTime: TimePreset;
     readonly lighting: boolean;
@@ -260,6 +265,15 @@ export function weatherPresetEnabled(preset: WeatherPreset, options: Pick<Weathe
         case "Extreme fog": return options.extremeWeather;
         default: return true;
     }
+}
+
+export function isWeatherPreset(value: unknown): value is WeatherPreset {
+    return (Object.values(Weather) as unknown[]).includes(value);
+}
+
+/** Every option at its default: what a player who never opened the settings has. */
+export function defaultWeatherOptions(): WeatherOptions {
+    return Object.fromEntries(Object.entries(items).map(([key, item]) => [key, item.default])) as unknown as WeatherOptions;
 }
 
 export function readWeatherOptions(config: WeatherSettings): WeatherOptions {

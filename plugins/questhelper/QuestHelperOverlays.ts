@@ -56,12 +56,14 @@ const matches = (target: HelperTarget, id: number) => target.id === id || !!targ
 /** NPCs of the snapshot an npc target names (NpcStep.npcs). */
 export function targetNpcs(step: HelperStep, snapshot: ReadonlyClientSnapshot): HelperNpc[] {
     const targets = step.targets.filter((t) => t.kind === "npc");
+    if (!targets.length) return [];
     return snapshot.npcs.filter((npc) => npc.plane === snapshot.plane && targets.some((t) => npcMatchesTarget(t, npc, snapshot)));
 }
 
 /** Snapshot objects an object target names (ObjectStep.objects). */
 export function targetObjects(step: HelperStep, snapshot: ReadonlyClientSnapshot): HelperObject[] {
     const targets = step.targets.filter((t) => t.kind === "object");
+    if (!targets.length) return [];
     return snapshot.objects.filter((object) => object.plane === snapshot.plane && targets.some((t) => objectMatchesTarget(t, object)));
 }
 
@@ -81,6 +83,7 @@ export function targetLocs(step: HelperStep, snapshot: ReadonlyClientSnapshot, g
 /** Ground items an item target names (ItemStep / DetailedQuestStep.tileHighlights). */
 export function targetGroundItems(step: HelperStep, snapshot: ReadonlyClientSnapshot): WorldTile[] {
     const targets = step.targets.filter((t) => t.kind === "item");
+    if (!targets.length) return [];
     return snapshot.groundItems.filter((item) => item.plane === snapshot.plane && targets.some((t) => matches(t, item.id)));
 }
 
@@ -238,11 +241,16 @@ export class QuestHelperSceneOverlay implements WidgetOverlay {
             const ground = geom.tileHeight(cx, cy, plane);
             icon(cx, s.highlightStyleNpcs === "TILE" ? ground - 30 / 128 : ground - geom.npcHeight(npc.transformedId ?? npc.id) / 256, cy);
         }
-        for (const loc of locsOf(targets.objects, geom)) {
+        if (s.showSymbolOverlay || s.highlightStyleObjects === "CLICK_BOX") for (const loc of locsOf(targets.objects, geom)) {
             const parts = geom.locModelPoints(loc);
-            const all = (parts ?? []).flat();
-            if (s.highlightStyleObjects === "CLICK_BOX" && all.length) push(clickbox(geom, all), fill);
-            const top = all.length ? Math.min(...all.map((p) => p[1])) : geom.tileHeight(loc.tileX + 0.5, loc.tileY + 0.5, plane);
+            if (s.highlightStyleObjects === "CLICK_BOX" && parts) {
+                const all = parts.flat();
+                if (all.length) push(clickbox(geom, all), fill);
+            }
+            if (!s.showSymbolOverlay) continue;
+            let top = Infinity;
+            for (const part of parts ?? []) for (const point of part) top = Math.min(top, point[1]);
+            if (top === Infinity) top = geom.tileHeight(loc.tileX + 0.5, loc.tileY + 0.5, plane);
             icon(loc.tileX + 0.5, top, loc.tileY + 0.5);
         }
         for (const item of targets.items) {
@@ -329,8 +337,8 @@ export class QuestHelperItemOverlay implements WidgetOverlay {
         const manager = this.source.client()?.widgetManager;
         const { inventory, bank } = highlightedItems(step, this.source.snapshot(), this.source.questBankTabOpen?.() ?? false);
         return [
-            ...itemSlots(manager, INVENTORY).filter((slot) => inventory.has(slot.itemId)),
-            ...itemSlots(manager, BANKMAIN).filter((slot) => bank.has(slot.itemId)),
+            ...(inventory.size ? itemSlots(manager, INVENTORY).filter((slot) => inventory.has(slot.itemId)) : []),
+            ...(bank.size ? itemSlots(manager, BANKMAIN).filter((slot) => bank.has(slot.itemId)) : []),
         ];
     }
 

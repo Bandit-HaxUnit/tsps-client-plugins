@@ -2,7 +2,6 @@ import { GAUNTLET_ESCAPE_CRYSTAL } from "@runelite/api/gameval/ItemID";
 import { FONT_PLAIN_12 } from "../../../ui/fonts";
 import { drawSceneText, sceneFont, sceneScale } from "@runelite/client/ui/overlay/SceneOverlayText";
 import type { WidgetOverlay, WidgetOverlayDrawContext, WorldMapOverlayContext } from "../ClientPluginManager";
-import { argbToRgba } from "../npcindicators/NpcIndicatorsConfig";
 import type { ShortestPathPlugin } from "./ShortestPathPlugin";
 import { distanceBetween, unpackWorldPlane, unpackWorldX, unpackWorldY } from "./WorldPointUtil";
 
@@ -123,6 +122,11 @@ export function computeTeleportPulseRings(
         });
     }
     return rings;
+}
+
+// All path settings are ARGB. Zero alpha is an explicit choice, including after halving.
+function argbToRgba(argb: number): Rgba {
+    return [((argb >>> 16) & 255) / 255, ((argb >>> 8) & 255) / 255, (argb & 255) / 255, (argb >>> 24) / 255];
 }
 
 /** An ARGB colour with its alpha halved, as PathTileOverlay draws path tiles. */
@@ -291,11 +295,32 @@ export function computeOffMinimapArrow(
     return undefined;
 }
 
+function sameColor(a?: Rgba, b?: Rgba): boolean {
+    return a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3]);
+}
+
+// Compare stationary geometry directly before allocating the nested arrays
+// for a fresh signature. Text and sprite frames use the full signature.
+function sameGeometry(a: Frame, b: Frame): boolean {
+    if (a.texts.length || b.texts.length || a.sprites?.length || b.sprites?.length
+        || a.pulsePhase !== b.pulsePhase || a.shapes.length !== b.shapes.length) return false;
+    for (let i = 0; i < a.shapes.length; i++) {
+        const x = a.shapes[i], y = b.shapes[i];
+        if (x.width !== y.width || x.closed !== y.closed || !sameColor(x.fill, y.fill)
+            || !sameColor(x.stroke, y.stroke) || x.points.length !== y.points.length) return false;
+        for (let j = 0; j < x.points.length; j++) {
+            const u = x.points[j], v = y.points[j];
+            if (Math.round(u[0]) !== Math.round(v[0]) || Math.round(u[1]) !== Math.round(v[1])) return false;
+        }
+    }
+    return true;
+}
+
 function signatureOf(frame: Frame): string {
     const sprites = frame.sprites ?? [];
     if (frame.shapes.length + frame.texts.length + sprites.length === 0) return "";
     return JSON.stringify([
-        frame.shapes.map((s) => [s.points.map(([x, y]) => [Math.round(x), Math.round(y)]), s.fill, s.stroke, s.width]),
+        frame.shapes.map((s) => [s.points.map(([x, y]) => [Math.round(x), Math.round(y)]), s.fill, s.stroke, s.width, s.closed]),
         frame.texts.map((t) => [t.text, Math.round(t.x), Math.round(t.y), t.color, t.lift ?? 0]),
         sprites.length > 0 ? sprites.map((sp) => [Math.round(sp.x), Math.round(sp.y), sp.itemId, sp.scale]) : undefined,
         frame.pulsePhase,
@@ -349,16 +374,32 @@ abstract class FrameOverlay implements WidgetOverlay {
         return this.frame.signature;
     }
 
+    // Bound geometry before drawing so a moving path can use a partial HUD pass.
+    // Font and item sprite dimensions are only available during draw.
+    coverage(): Rect[] | undefined {
+        const frame = this.frame;
+        if (!frame || frame.texts.length || frame.sprites?.length) return undefined;
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        for (const shape of frame.shapes) {
+            const pad = shape.width ?? 1;
+            for (const [x, y] of shape.points) {
+                left = Math.min(left, x - pad); right = Math.max(right, x + pad);
+                top = Math.min(top, y - pad); bottom = Math.max(bottom, y + pad);
+            }
+        }
+        return Number.isFinite(left) ? [{ x: left, y: top, w: right - left, h: bottom - top }] : [];
+    }
+
     draw(context: WidgetOverlayDrawContext): Rect[] {
         const frame = this.frame ?? this.build();
-        this.frame = undefined;
+        // Multiple dirty rectangles reuse the same projection until the next signature.
         return drawFrame(context, frame);
     }
 
     private build(): Frame {
         const frame: Frame = { shapes: [], texts: [], sprites: [], signature: "" };
         if (this.plugin.isStarted() && this.plugin.isLoggedIn()) this.fill(frame);
-        frame.signature = signatureOf(frame);
+        frame.signature = this.frame && sameGeometry(frame, this.frame) ? this.frame.signature : signatureOf(frame);
         return frame;
     }
 
@@ -607,7 +648,7 @@ export class PathTileOverlay extends FrameOverlay {
                 for (const tile of tiles) {
                     const poly = tilePoly(tile.x, tile.y);
                     if (poly) frame.shapes.push({ points: poly, fill: color });
-                    pushCounter(i, project(tile.x + 0.5, tile.y + 0.5));
+                    if (counter !== "DISABLED") pushCounter(i, project(tile.x + 0.5, tile.y + 0.5));
                 }
                 pushTransportInfo(i, tiles);
             }

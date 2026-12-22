@@ -1159,7 +1159,7 @@
       "id": "real-weather",
       "name": "Real Weather",
       "author": "TSPS",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Regional weather, changing daylight, wet terrain, snow cover and interactive ground mist.",
       "directory": "realweather",
       "configKey": "realweatherplugin",

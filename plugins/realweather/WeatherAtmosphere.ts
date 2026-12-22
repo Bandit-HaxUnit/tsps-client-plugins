@@ -237,6 +237,16 @@ class WeatherLightning {
 }
 
 /** Local weather state, shared by all scene renderers. */
+/**
+ * The hour (0-24) of a day/night cycle that every client shares: where the wall clock stands in a
+ * cycle of `cycleMinutes`, counted from the epoch. Two clients that started at different moments,
+ * in different time zones, get the same hour.
+ */
+export function sharedCycleHour(wallTimeMs: number, cycleMinutes: number): number {
+    const cycle = Math.max(1, cycleMinutes) * 60_000;
+    return ((wallTimeMs % cycle + cycle) % cycle) / cycle * 24;
+}
+
 export class WeatherAtmosphere {
     private readonly lightning = new WeatherLightning();
     private last?: number;
@@ -445,7 +455,11 @@ export class WeatherAtmosphere {
     private updateClock(date: Date, elapsed: number, options: WeatherOptions): number {
         const local = localHour(date);
         const automatic = this.automaticHour ?? local;
-        this.automaticHour = options.timeMode === "Day/night cycle"
+        // A shared world reads the cycle from the wall clock. The cycle below starts at each client's
+        // own local hour and runs on its own elapsed time, so two clients would not agree on the hour.
+        this.automaticHour = options.sharedClock
+            ? sharedCycleHour(date.getTime(), options.dayNightCycleMinutes)
+            : options.timeMode === "Day/night cycle"
             ? wrapHour(automatic + elapsed * 24 / (options.dayNightCycleMinutes * 60))
             : approachHour(automatic, local, elapsed, 8);
         const target = options.previewTime === "Automatic" ? this.automaticHour : PREVIEW_HOURS[options.previewTime] ?? NOON;

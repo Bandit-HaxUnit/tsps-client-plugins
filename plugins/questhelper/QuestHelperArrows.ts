@@ -1,6 +1,6 @@
 import { sceneScale } from "@runelite/client/ui/overlay/SceneOverlayText";
 import { hintArrow } from "../../HintArrow";
-import type { MinimapGeometry, SceneGeometry } from "../../scene/SceneGeometry";
+import type { MinimapGeometry, SceneGeometry, SceneLoc } from "../../scene/SceneGeometry";
 import type { WidgetOverlay, WidgetOverlayDrawContext } from "../ClientPluginManager";
 import { argbToRgba, clickbox, locsOf, resolveStepTargets, type OverlaySource } from "./QuestHelperOverlays";
 import type { HelperNpc, HelperStep, HelperTarget, ReadonlyClientSnapshot } from "./QuestHelperProtocol";
@@ -108,16 +108,16 @@ function playerCentre(client: any, snapshot: ReadonlyClientSnapshot): Point {
 /** ObjectStep.closestObject: the step's object nearest the player, with its model points. */
 function closestLoc(step: HelperStep, snapshot: ReadonlyClientSnapshot, geom: SceneGeometry) {
     const player = snapshot.localPlayer;
-    let best: { tileX: number; tileY: number; points: ReadonlyArray<readonly [number, number, number]> } | undefined;
+    let best: SceneLoc | undefined;
     let bestDistance = Infinity;
     for (const loc of locsOf(resolveStepTargets(step, snapshot).objects, geom)) {
         const distance = Math.hypot(loc.tileX - player.x, loc.tileY - player.y);
         if (distance < bestDistance) {
             bestDistance = distance;
-            best = { tileX: loc.tileX, tileY: loc.tileY, points: (geom.locModelPoints(loc) ?? []).flat() };
+            best = loc;
         }
     }
-    return best;
+    return best && { tileX: best.tileX, tileY: best.tileY, points: (geom.locModelPoints(best) ?? []).flat() };
 }
 
 /** Where the world arrows point, in device pixels, with each tip's lift in game pixels
@@ -160,8 +160,9 @@ export function worldArrowTips(step: HelperStep, snapshot: ReadonlyClientSnapsho
             return [[b.cx, b.minY, ARROW_SHIFT_Y]];
         }
         case "object": {
+            if (step.hideWorldArrow) return [];
             const loc = closestLoc(step, snapshot, geom);
-            if (!loc || step.hideWorldArrow) return [];
+            if (!loc) return [];
             const box = loc.points.length ? clickbox(geom, loc.points) : undefined;
             if (!box) return [];
             const b = bounds(box);

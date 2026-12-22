@@ -1,4 +1,6 @@
-import type { ConfigChanged, GameStateChanged } from "@runelite/api/events";
+import type { ConfigChanged, GameStateChanged, PluginMessage } from "@runelite/api/events";
+import { GameState } from "@runelite/api/GameState";
+import { send } from "../../../network/serverConnection/connection/send";
 import { ConfigManager } from "@runelite/client/config/ConfigManager";
 import { Plugin, type PluginDescriptor } from "@runelite/client/plugins/Plugin";
 import { openConfiguration } from "@runelite/client/plugins/config/configurationRequests";
@@ -18,9 +20,11 @@ import type { AtmosphereFrame } from "./WeatherAtmosphere";
 import { readWeatherOptions, WeatherConfig, type WeatherOptions } from "./WeatherConfig";
 import { WeatherPanel } from "./WeatherPanel";
 import { clearWeatherFrame } from "./WeatherSceneLighting";
+import { WorldWeatherSync } from "./WorldWeather";
 import { WeatherWebGL } from "./webgl/WeatherWebGL";
 
 type WeatherSetting = keyof typeof WeatherConfig.items;
+const CHANNEL = "real-weather";
 const STALE_FRAME_MS = 2500;
 
 export class RealWeatherPlugin extends Plugin {
@@ -39,7 +43,10 @@ export class RealWeatherPlugin extends Plugin {
     private readonly client = inject<OsrsClient>(CLIENT_TOKEN);
     private readonly config = this.configManager.getConfig(WeatherConfig);
     private readonly audio = new WeatherAudio();
-    private options = readWeatherOptions(this.config);
+    /** The player's saved settings, and what is drawn on a world that shares its weather. */
+    private readonly shared = new WorldWeatherSync(readWeatherOptions(this.config));
+    /** What is drawn: the player's options, with the world's forecast on a shared world. */
+    private options = this.shared.options;
     private webgl?: { renderer: WebGLOsrsRenderer; weather: WeatherWebGL };
     private frame?: AtmosphereFrame;
     private frameRenderer?: OsrsRendererType;
@@ -47,7 +54,7 @@ export class RealWeatherPlugin extends Plugin {
     private navigation?: NavigationButton;
 
     protected override async startUp(): Promise<void> {
-        this.options = readWeatherOptions(this.config);
+        this.readOptions();
         this.navigation ??= NavigationButton.builder()
             .tooltip("Real Weather")
             .icon(imageIcon(sidebarIcon))
@@ -55,9 +62,14 @@ export class RealWeatherPlugin extends Plugin {
             .onClick(() => openConfiguration(RealWeatherPlugin))
             .build();
         this.toolbar.addNavigation(this.navigation);
+        // The login message may have arrived before the plugin was enabled or downloaded.
+        if (this.client.isLoggedIn()) {
+            send({ type: "plugin_message", payload: { channel: CHANNEL, data: { type: "get" } } });
+        }
     }
 
     protected override async shutDown(): Promise<void> {
+        this.options = this.shared.sync(undefined);
         this.audio.stop();
         if (this.client.renderer) clearWeatherFrame(this.client.renderer);
         this.webgl?.weather.dispose();
@@ -66,7 +78,11 @@ export class RealWeatherPlugin extends Plugin {
         if (this.navigation) this.toolbar.removeNavigation(this.navigation);
     }
 
-    onGameStateChanged(_event: GameStateChanged): void {
+    onGameStateChanged(event: GameStateChanged): void {
+        const state = event.getGameState();
+        if (state === GameState.LOGIN_SCREEN || state === GameState.HOPPING) {
+            this.options = this.shared.sync(undefined);
+        }
         // The world still renders while map loading or reconnecting.
         if (this.client.isLoggedIn()) return;
         this.audio.stop();
@@ -77,12 +93,22 @@ export class RealWeatherPlugin extends Plugin {
 
     onConfigChanged(event: ConfigChanged): void {
         if (event.getGroup() !== WeatherConfig.group) return;
-        this.options = readWeatherOptions(this.config);
+        this.readOptions();
         if (!this.options.weather || !this.options.weatherAudio) this.audio.stop();
     }
 
+    private readOptions(): void {
+        this.options = this.shared.setOwn(readWeatherOptions(this.config));
+    }
+
+    onPluginMessage(event: PluginMessage): void {
+        if (event.channel !== CHANNEL || event.name || typeof event.data.shared !== "boolean") return;
+        this.options = this.shared.sync(event.data);
+    }
+
     realWeather(): WeatherOptions | undefined {
-        return this.isStarted() ? this.options : undefined;
+        if (!this.isStarted()) return undefined;
+        return this.options;
     }
 
     reportRealWeatherFrame(frame: AtmosphereFrame, renderer: OsrsRendererType): void {
@@ -135,6 +161,8 @@ export class RealWeatherPlugin extends Plugin {
             renderer,
             frame,
             options: this.isStarted() ? this.options : readWeatherOptions(this.config),
+            /** Set on a world that shares its weather: the forecast settings are the world's. */
+            world: this.isStarted() ? this.shared.world : undefined,
             failed: this.pluginManager.getState(this) === "failed",
         };
     }
