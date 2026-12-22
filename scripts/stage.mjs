@@ -19,9 +19,12 @@ for (const {directory, sidebarIcon} of catalogue.plugins) {
                 copyFileSync(join(source, file, test), join(client, "tests", test));
             }
         } else if (file !== "ICON.md" && (file !== "icon.png" || sidebarIcon)) {
+            const destination = join(target, directory, file);
+            // The host reads the HD switch before the downloaded code can run.
+            if (directory === "hd" && file === "HdWireframe.ts"
+                && existsSync(destination)) continue;
             // Published packages use the host worker. On A* clients preserve
             // that implementation and add only plugin-only files (bank hints).
-            const destination = join(target, directory, file);
             const hostWorker = directory === "shortestpath" && file === "pathfinder"
                 && existsSync(join(destination, "AStarFrontier.ts"));
             cpSync(join(source, file), destination, { recursive: true, force: !hostWorker });
