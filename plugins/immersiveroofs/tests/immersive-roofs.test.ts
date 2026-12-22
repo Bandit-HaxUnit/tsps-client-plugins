@@ -187,4 +187,30 @@ roofHost.osrsClient.clientPlugins.roofCutaway = (context: any) => {
 };
 assert.equal(computeFrameRoofPlaneLimit(roofHost), 3);
 
+// An underground map is one connected upper surface. Looking through it for a room must not walk
+// all of it: the hover runs every frame, and in a cave that walk took 60 ms.
+let columnReads = 0;
+const cave = {
+    ...openSky,
+    playerPlane: 1,
+    tileFlags: () => 0,
+    columnGeometryAt: (x: number, y: number) => {
+        columnReads++;
+        return { surfacePlanes: x >= 0 && x < 192 && y >= 0 && y < 192 ? 0b110 : 0, attachmentPlanes: 0 };
+    },
+};
+assert.deepEqual(findCutawayTiles({ ...cave, hoverTile: () => ({ x: 96, y: 96, plane: 1 }) }), []);
+assert.ok(columnReads < 5_000, `a hover reads only the surface near the cursor (${columnReads} columns)`);
+
+// The same from inside a room: its footprint stops near the room, not at the far wall of the map.
+columnReads = 0;
+const room = findCutawayTiles({
+    ...cave,
+    playerTile: { x: 96, y: 96, plane: 1 },
+    tileFlags: (x: number, y: number, plane: number) => plane === 1 && x === 96 && y === 96 ? flag : 0,
+});
+assert.ok(room.some(tile => tile.x === 100 && tile.y === 96), "connected surfaces beside the room still hide");
+assert.ok(!room.some(tile => tile.x === 160), "the flood does not cross the whole map");
+assert.ok(columnReads < 5_000, `the footprint reads only the surface near its room (${columnReads} columns)`);
+
 console.log("immersive roofs: ok");

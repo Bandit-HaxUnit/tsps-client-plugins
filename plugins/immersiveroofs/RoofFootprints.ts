@@ -4,6 +4,9 @@ import { TILE_FLAG_UNDER_ROOF } from "../../scene/TileRenderFlags";
 
 const ADJACENT = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const BORDER = [...ADJACENT, [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+// How far an upper surface may reach past its room, or past the cursor looking for one. An underground
+// map is one connected surface, and walking all of it on every frame took 60 ms.
+const SURFACE_REACH = 16;
 const key = (x: number, y: number) => `${x},${y}`;
 const neighbours = (tile: TilePoint, offsets = ADJACENT as ReadonlyArray<readonly [number, number]>) =>
     offsets.map(([dx, dy]) => ({ x: tile.x + dx, y: tile.y + dy }));
@@ -62,7 +65,9 @@ function hoverSeed(
         // A projecting upper storey may be several tiles from the room below.
         // Find its indoor footprint through the same connected surfaces we hide.
         const seeds = geometry.surfacePlanes >> (plane + 1) ? [hover] : nearby;
-        for (const tile of connectedSurfaces(seeds, plane, geometryAt, () => true)) {
+        const near = (tile: TilePoint) =>
+            Math.max(Math.abs(tile.x - hover.x), Math.abs(tile.y - hover.y)) <= SURFACE_REACH;
+        for (const tile of connectedSurfaces(seeds, plane, geometryAt, near)) {
             const inside = [tile, ...neighbours(tile)].find(point => indoors(point.x, point.y, plane));
             if (inside) return { ...inside, plane };
         }
@@ -97,7 +102,13 @@ export function findCutawayTiles(context: RoofCutawayContext): RoofTile[] {
         // Never grow across the footprint of a different roofed building.
         const foreign = (tile: TilePoint) =>
             !interior.has(key(tile.x, tile.y)) && indoors(tile.x, tile.y, floor);
+        const rooms = [...interior.values()];
+        const minX = rooms.reduce((min, tile) => Math.min(min, tile.x), Infinity) - SURFACE_REACH;
+        const maxX = rooms.reduce((max, tile) => Math.max(max, tile.x), -Infinity) + SURFACE_REACH;
+        const minY = rooms.reduce((min, tile) => Math.min(min, tile.y), Infinity) - SURFACE_REACH;
+        const maxY = rooms.reduce((max, tile) => Math.max(max, tile.y), -Infinity) + SURFACE_REACH;
         const allowed = (tile: TilePoint) =>
+            tile.x >= minX && tile.x <= maxX && tile.y >= minY && tile.y <= maxY &&
             !foreign(tile) && !neighbours(tile).some(foreign);
 
         const footprint = new Map(interior);
