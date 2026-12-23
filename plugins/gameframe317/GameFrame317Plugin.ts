@@ -33,6 +33,8 @@ const FIXED_BACKGROUND: [string, number, number][] = [
 const TOP_ICON_POS: [number, number][] = [
     [545, 173], [569, 171], [598, 171], [631, 172], [669, 173], [696, 171], [724, 173],
 ];
+/** The tab under each of BOTTOM_ICON_POS: the game has friends (9) left of account (8). */
+const BOTTOM_ICON_TABS = [9, 8, 10, 11, 12, 13];
 const BOTTOM_ICON_POS: [number, number][] = [
     [570, 468], [598, 469], [633, 470], [670, 468], [697, 468], [722, 468],
 ];
@@ -99,13 +101,12 @@ export class GameFrame317Plugin extends Plugin implements ClientPlugin {
             isGameFrameActive: () => this.enabled && this.ensureAssets(),
             hideStockChrome: () => true,
             widgetRules: () => [
-                // Hide the OSRS chatbox background + tab stones (type 5); the
-                // chat text/messages are type 4 and still render over our section.
-                // Item icons are type 5 too (the chatbox item search), so keep those.
+                // Hide the OSRS chatbox background + tab stones. The chatbox's other sprites
+                // stay: scrollbars, rank icons, and the item search's results.
                 // Only the white transparent-chat backing rects go (clientscript 923); the
                 // input separator line and the dialog scroll-area frame are other colours.
                 { group: 162, type: 3, colour: CHAT_BACKING_COLOUR, hide: true },
-                { group: 162, type: 5, item: false, hide: true },
+                ...this.chatBackgroundUids().map((uid) => ({ uid, hide: true })),
                 { contentType: 1339, hide: this.fixed },
             ],
             // Resizable keeps the OSRS minimap frame; fixed draws the 317 mapback.
@@ -317,7 +318,8 @@ export class GameFrame317Plugin extends Plugin implements ClientPlugin {
             const [name, x, y, fh, fv] = TOP_STONE[activeTab];
             this.drawNamed(renderer, name, X(x), Y(y), fh, fv);
         } else if (activeTab >= 7 && activeTab <= 13) {
-            const [name, x, y, fh, fv] = BOTTOM_STONE[activeTab - 7];
+            // Clan (7) has the first stone; the icon row follows.
+            const [name, x, y, fh, fv] = BOTTOM_STONE[activeTab === 7 ? 0 : 1 + BOTTOM_ICON_TABS.indexOf(activeTab)];
             const bx = activeTab === 7 ? BOTTOM_ICON_POS[0][0] - 29 : x;
             this.drawNamed(renderer, name, X(bx), Y(y), fh, fv);
         }
@@ -341,14 +343,25 @@ export class GameFrame317Plugin extends Plugin implements ClientPlugin {
             this.registerTab(context, 7, X(clanX), Y(clanY));
         }
         for (let i = 0; i < BOTTOM_ICON_POS.length; i++) {
-            const tab = i + 8;
+            const tab = BOTTOM_ICON_TABS[i];
             if (!this.tabVisible(tab)) continue;
             const [x, y] = BOTTOM_ICON_POS[i];
-            if (i === 0) this.drawOsrsIcon(renderer, "osrs_account", X(x), Y(y), alphaFor(tab));
-            else if (i === 1) this.drawOsrsIcon(renderer, "osrs_friends", X(x), Y(y), alphaFor(tab));
+            if (tab === 8) this.drawOsrsIcon(renderer, "osrs_account", X(x), Y(y), alphaFor(tab));
+            else if (tab === 9) this.drawOsrsIcon(renderer, "osrs_friends", X(x), Y(y), alphaFor(tab));
             else this.drawIcon(renderer, i + 7, X(x), Y(y), alphaFor(tab));
             this.registerTab(context, tab, X(x), Y(y));
         }
+    }
+
+    /** The chatbox's own background: the button bar, its eight stones and the parchment behind the text. */
+    private chatBackgroundUids(): number[] {
+        // Clientscript 923 rebuilds the parchment as a child of 162:37, under a new uid each time.
+        // The layer itself has to stay: it keeps clicks on the chatbox out of the world.
+        const parchment = this.osrsClient.widgetManager?.getWidgetByUid?.((162 << 16) | 37)?.children ?? [];
+        return [
+            ...[3, 5, 8, 12, 16, 20, 24, 28, 32].map((child) => (162 << 16) | child),
+            ...parchment.filter((widget) => widget?.type === 5).map((widget) => widget!.uid),
+        ];
     }
 
     /** True when the server has mounted this tab's content (icon revealed), in any layout. */
