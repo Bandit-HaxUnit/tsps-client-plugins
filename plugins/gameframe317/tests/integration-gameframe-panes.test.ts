@@ -135,10 +135,11 @@ const fixedWidgets = new Map([
 ]);
 const actions: any[] = [];
 const reportStone = { spriteId: 3057 };
+const chatBackground: { children: { uid: number; type: number }[] } = { children: [] };
 const frameWidgets = {
     ...widgets,
     rootInterface: 548,
-    getWidgetByUid: (uid: number) => uid === ((162 << 16) | 32) ? reportStone : fixedWidgets.get(uid & 0xffff),
+    getWidgetByUid: (uid: number) => uid === ((162 << 16) | 32) ? reportStone : uid === ((162 << 16) | 37) ? chatBackground : fixedWidgets.get(uid & 0xffff),
     invalidateWidget() {},
 };
 const plugin = new GameFrame317Plugin({
@@ -160,7 +161,7 @@ assert.equal(assetLoads, 1, "One load however often the frame is asked for");
 assert.deepEqual([...fixedWidgets.values()], [{ rawX: 547 }, { rawX: 516 }, { rawWidth: 519 }, { rawY: 0 }],
     "The stock chrome keeps its stock coordinates while the sprites load");
 internals.ready = true;
-for (const name of ["backtop1", "invback", "mapback", "chat_section", "chat_selected", "chat_hover", "chat_selected_hover", "redstone3", "osrs_clan", "osrs_account", "osrs_friends"]) {
+for (const name of ["backtop1", "invback", "mapback", "chat_section", "chat_selected", "chat_hover", "chat_selected_hover", "redstone2", "redstone3", "osrs_clan", "osrs_account", "osrs_friends"]) {
     internals.textures.set(name, { name, tex: {}, w: 30, h: 30 });
 }
 const draws: any[] = [];
@@ -209,10 +210,33 @@ assert.equal(draws.filter(([t]) => t.name.startsWith("osrs_")).length, 3);
 assert.equal(hits.length, 14);
 assert.deepEqual(hits[0].rect, { x: 1096, y: 362, w: 68, h: 68 });
 for (const hit of hits) hit.onClick();
-assert.deepEqual(tabs, Array.from({ length: 14 }, (_, i) => i));
+assert.deepEqual(tabs, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8, 10, 11, 12, 13], "Friends sits left of account, as in the game's own row");
+const hitX = (tab: number) => hits.find(hit => hit.id === `gameframe317:tab:${tab}`).rect.x;
+for (const [tab, icon, stoneX] of [[9, "osrs_friends", 1150], [8, "osrs_account", 1206]] as const) {
+    vars.setVarcInt(171, tab);
+    draws.length = 0;
+    plugin.gameFrame.drawGameFrame(context as any);
+    assert.equal(draws.find(([t]) => t.name === "redstone2")[1], stoneX, "The red stone marks the tab that is open");
+    const iconX = draws.find(([t]) => t.name === icon)[1];
+    assert.ok(iconX >= hitX(tab) && iconX < hitX(tab) + 68, "The icon sits on the button that opens its tab");
+}
+vars.setVarcInt(171, 3);
 assert.equal(plugin.gameFrame.widgetRules!().find(rule => rule.contentType === 1339)?.hide, true);
-assert.equal(plugin.gameFrame.widgetRules!().find(rule => rule.group === 162 && rule.type === 5)?.item, false,
-    "Hiding the chatbox stones must spare item icons (the chatbox item search)");
+// The chatbox keeps every sprite but its own background (the parchment gets a new uid on each rebuild).
+const uid162 = (child: number) => (162 << 16) | child;
+const chatHides = (child: number, type = 5) => plugin.gameFrame.widgetRules!().some(rule => rule.hide === true &&
+    (rule.uid === undefined || rule.uid === uid162(child)) && (rule.group === undefined || rule.group === 162) &&
+    (rule.type === undefined || rule.type === type) && rule.contentType === undefined &&
+    rule.item !== true && rule.colour === undefined);
+for (const child of [3, 5, 8, 12, 16, 20, 24, 28, 32]) assert.equal(chatHides(child), true, `background 162:${child} is hidden`);
+for (const uid of [43430, 43599]) {
+    chatBackground.children = [{ uid: uid162(uid), type: 5 }];
+    assert.equal(chatHides(uid), true, "The parchment is hidden after each rebuild");
+}
+chatBackground.children = [{ uid: uid162(43430), type: 3 }];
+assert.equal(chatHides(43430, 3), false, "Transparent chat keeps its dark backing");
+assert.equal(chatHides(37, 0), false, "The background layer stays, so chat clicks don't reach the world");
+assert.equal(chatHides(43422), false, "Scrollbars, rank icons and item results are drawn");
 assert.equal(plugin.gameFrame.widgetRules!().find(rule => rule.group === 162 && rule.type === 3)?.colour, 0xffffff,
     "Only the white chat backing is hidden, keeping the input separator line");
 vars.setVarp(VARP_GAMEFRAME_317, 0);
