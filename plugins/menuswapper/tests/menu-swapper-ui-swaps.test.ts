@@ -8,6 +8,7 @@ import { SWAP_LEFT_CLICK, SWAP_SHIFT_CLICK } from "../game/plugins/menuswapper/m
 import { swapMessage } from "../game/plugins/menuswapper/MenuSwapperPlugin";
 import type { MenuSwapperPluginConfig } from "../game/plugins/menuswapper/types";
 import { applyUiSwaps, uiSwapKey } from "../game/plugins/menuswapper/uiSwaps";
+import { createPrimaryWidgetActionResolver } from "../game/widgets/input/widgetPrimaryAction";
 import type { SimpleMenuEntry } from "../ui/menu/MenuEngine";
 import { widgetEntriesToSimple } from "../ui/menu/MenuBridge";
 import { setMenuTransform } from "../ui/menu/menuTransforms";
@@ -64,8 +65,8 @@ test("the submenus are above Examine, only with Shift held", () => {
     assert.deepEqual(options(result),
         ["Withdraw-1", "Withdraw-5", "Withdraw-10", "Withdraw-X", "Withdraw-All", SWAP_LEFT_CLICK, SWAP_SHIFT_CLICK, "Examine", "Cancel"]);
     const left = result.find((e) => e.option === SWAP_LEFT_CLICK)!;
-    assert.deepEqual(options(left.subEntries!), ["Withdraw-5", "Withdraw-10", "Withdraw-X", "Withdraw-All", "Examine"],
-        "every op but the default one");
+    assert.deepEqual(options(left.subEntries!), ["Withdraw-5", "Withdraw-10", "Withdraw-X", "Withdraw-All"],
+        "every op but the default one and Examine, which is never a left click here");
     left.subEntries![3].onClick!();
     assert.deepEqual(saved, [["left", KEY, "Withdraw-All", "Abyssal whip", 6]]);
 });
@@ -73,7 +74,7 @@ test("the submenus are above Examine, only with Shift held", () => {
 test("a saved swap is not offered again, and Reset clears it", () => {
     const { result, saved } = run(true, { shiftSwaps: { [KEY]: ten } }, open);
     const shift = result.find((e) => e.option === SWAP_SHIFT_CLICK)!;
-    assert.deepEqual(options(shift.subEntries!), ["Withdraw-5", "Withdraw-X", "Withdraw-All", "Examine", "Reset"]);
+    assert.deepEqual(options(shift.subEntries!), ["Withdraw-5", "Withdraw-X", "Withdraw-All", "Reset"]);
     shift.subEntries!.at(-1)!.onClick!();
     assert.deepEqual(saved, [["shift", KEY, null, "Abyssal whip"]]);
 });
@@ -103,4 +104,21 @@ test("RuneLite's chat lines", () => {
         "The default left click option for 'Abyssal whip' has been set to 'Withdraw-All'.");
     assert.equal(swapMessage("shift", KEY, null, "Abyssal whip"),
         "The default shift-click option for 'Abyssal whip' has been reset.");
+});
+
+test("every option offered becomes the left click it names", () => {
+    const manager: any = { getWidgetFlags: () => ~1, getWidgetOpMask: () => 0, getWidgetByUid: () => undefined };
+    const primary = createPrimaryWidgetActionResolver(
+        { getSpellSelection: () => ({ getWidgetTargetMask: () => 0 }), getLeftClickOpensMenu: () => false } as any,
+        {} as any, manager, {} as any);
+    const { result, saved } = run(true, {}, open);
+    const offered = result.find((e) => e.option === SWAP_LEFT_CLICK)!.subEntries!;
+    offered.forEach((e) => e.onClick!());
+    offered.forEach((e, i) => {
+        const [, key, option, name, op] = saved[i];
+        // The opened menu's top row; the client's own left click needs the client that sends it here.
+        const swapped = run(false, { swaps: { [key]: { option: option!, name, op } } }, () => [open()[0].option, primary(whip).option]).result;
+        assert.equal(swapped[0], e.option);
+        assert.ok([e.option, "Withdraw-1"].includes(swapped[1]), swapped[1]);
+    });
 });

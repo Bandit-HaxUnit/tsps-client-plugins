@@ -72,8 +72,11 @@ function withSubmenus(
 ): SimpleMenuEntry[] {
     const ops = entries.flatMap((entry) => {
         const op = uiOp(entry);
-        return op === undefined ? [] : [{ op, option: String(entry.option), target: String(entry.target ?? "") }];
+        // Ours: RuneLite also offers Examine, but this client never takes it as the left click, so
+        // the click would run the option below it.
+        return op === undefined || /^examine$/i.test(String(entry.option)) ? [] : [{ op, option: String(entry.option), target: String(entry.target ?? "") }];
     });
+    if (ops.length < 2) return entries;
     // The item's own left-click, whatever is swapped now, is not offered: Reset brings it back.
     const lowest = ops.reduce((a, b) => (rank(b.op) < rank(a.op) ? b : a)).op;
     const target = ops[0].target;

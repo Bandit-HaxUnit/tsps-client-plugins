@@ -145,10 +145,10 @@ export class MenuSwapperPlugin extends Plugin {
         }
     }
 
-    /** RuneLite's Widget.getId: for a slot in a container, the container. */
+    /** RuneLite's Widget.getId: the interface's own component, also for a slot a script made in it. */
     private componentId(widgetId: number): number {
         const widget = this.client?.widgetManager?.getWidgetByUid?.(widgetId);
-        return widget?.fileId === -1 && typeof widget.parentUid === "number" ? widget.parentUid : widgetId;
+        return widget?.fileId === -1 ? widget.id || (widget.parentUid ?? widgetId) : widgetId;
     }
 
     transformMenuEntries(
