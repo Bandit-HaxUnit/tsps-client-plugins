@@ -6,7 +6,21 @@ import { SKILL_NAME, type SkillId } from "../../../rs/skill/skills";
 import { baseNpcTypeId } from "../../../custom/npcs/NpcModelOverrideRegistry";
 import type { HelperNpc, HelperWidget, ReadonlyClientSnapshot } from "./QuestHelperProtocol";
 import { hintArrow } from "../../HintArrow";
+import { Bankmain } from "../banktags/bankmain";
 const MAX_WIDGETS = 12000;
+
+/**
+ * Components sent without their dynamic children, which the engine never reads:
+ * - the text at the mouse ("Walk here"), whose script makes new widgets every frame, so the tree
+ *   never read as unchanged and was sent in full every tick. RuneLite's InterfaceID MOUSEOVER of
+ *   each top level: Toplevel, ToplevelOsrsStretch, ToplevelPreEoc, ToplevelDisplay, ToplevelOsm;
+ * - the bank's item slots, which pass the message limit in a large bank. The bank's items are
+ *   the snapshot's `bank`; the client draws the highlights and the quest tab on its own widgets.
+ */
+const CHILDREN_NOT_SENT: ReadonlySet<number> = new Set([
+    (548 << 16) | 5, (161 << 16) | 37, (164 << 16) | 69, (165 << 16) | 36, (601 << 16) | 132,
+    Bankmain.ITEMS,
+]);
 
 /** One widget a walk read, kept to tell on the next tick whether anything the walk saw changed. */
 type WalkedWidget = {
@@ -14,11 +28,14 @@ type WalkedWidget = {
     out: HelperWidget;
     rawHidden: boolean | undefined;
     children: WidgetNode["children"];
+    /** The shape around it as walked: its static children, and the roots mounted on it. */
+    statics: WidgetNode[];
+    mountedRoots?: WidgetNode[];
     /** The dynamic children array's slots as walked, and which of them the walk took. */
     slots?: (WidgetNode | null)[];
     taken?: boolean[];
 };
-type WidgetWalk = { structureVersion: number; widgets: HelperWidget[]; walked: WalkedWidget[] };
+type WidgetWalk = { structureVersion: number; roots: WidgetNode[]; widgets: HelperWidget[]; walked: WalkedWidget[] };
 const lastWalk = new WeakMap<WidgetManager, WidgetWalk>();
 
 const isDynamicChildOf = (child: WidgetNode | null | undefined, parent: WidgetNode): boolean =>
@@ -34,10 +51,11 @@ export function collectWidgetTree(node: WidgetNode, manager: WidgetManager, emit
         path.add(current);
         try {
             const mounted = manager.getSubInterface?.(current.uid);
-            const staticChildren = manager.getStaticChildrenByParentUid(current.uid);
+            const mountedRoots = mounted && [...manager.getAllGroupRoots(mounted.group)];
+            const staticChildren = [...manager.getStaticChildrenByParentUid(current.uid)];
             // Preserve the native sparse runtime array. The manager's dense accessor
             // intentionally strips null slots and IF1 references for rendering.
-            const slots = current.children ? Array.from(current.children, child => child ?? null) : undefined;
+            const slots = current.children && !CHILDREN_NOT_SENT.has(current.uid) ? Array.from(current.children, child => child ?? null) : undefined;
             const taken = slots?.map(child => isDynamicChildOf(child, current));
             const dynamicChildren = (slots ?? []).map((child, i) => taken![i] ? visit(child!) : null);
             const out: HelperWidget = {
@@ -51,24 +69,40 @@ export function collectWidgetTree(node: WidgetNode, manager: WidgetManager, emit
                     width: current._absWidth ?? current.width, height: current._absHeight ?? current.height},
                 itemId: current.itemId, itemQuantity: current.itemQuantity ?? current.itemAmount,
                 staticChildren: staticChildren.map(visit), dynamicChildren,
-                nestedChildren: mounted ? manager.getAllGroupRoots(mounted.group).map(visit) : [],
+                nestedChildren: mountedRoots?.map(visit) ?? [],
             };
-            walked?.push({ node: current, out, rawHidden: current.hidden, children: current.children, slots, taken });
+            walked?.push({ node: current, out, rawHidden: current.hidden, children: current.children, statics: staticChildren, mountedRoots, slots, taken });
             return out;
         } finally { path.delete(current); }
     };
     return visit(node)!;
 }
+const sameNodes = (a: readonly WidgetNode[] | undefined, b: readonly WidgetNode[] | undefined): boolean =>
+    a === b || (!!a && !!b && a.length === b.length && a.every((node, i) => node === b[i]));
+
+/** The roots of the open interfaces, the main one first. */
+function openRoots(manager: WidgetManager): WidgetNode[] {
+    const groups = new Set([manager.rootInterface, ...[...manager.interfaceParents.values()].map(parent => parent.group)]);
+    return [...groups].flatMap(group => manager.getAllGroupRoots(group));
+}
+
 /**
  * Whether every widget the last walk read still reads the same. The shape (groups, mounts,
- * static children, registered widgets) is covered by WidgetManager.structureVersion; the fields
- * are compared here directly, since scripts, packets, layout and plugins all write them.
+ * static children) is compared only when WidgetManager.structureVersion moved, which any created
+ * widget does, the mouse-over text's every frame among them; the fields are always compared,
+ * since scripts, packets, layout and plugins all write them.
  */
 function walkStillHolds(walk: WidgetWalk, manager: WidgetManager): boolean {
-    if (walk.structureVersion !== manager.structureVersion) return false;
-    for (const { node: n, out: o, rawHidden, children, slots, taken } of walk.walked) {
+    const shapeMoved = walk.structureVersion !== manager.structureVersion;
+    if (shapeMoved && !sameNodes(walk.roots, openRoots(manager))) return false;
+    for (const { node: n, out: o, rawHidden, children, statics, mountedRoots, slots, taken } of walk.walked) {
+        if (shapeMoved) {
+            const mounted = manager.getSubInterface?.(n.uid);
+            if (!sameNodes(statics, manager.getStaticChildrenByParentUid(n.uid))
+                || !sameNodes(mountedRoots, mounted && manager.getAllGroupRoots(mounted.group))) return false;
+        }
         // Any hidden flag in the tree feeds isEffectivelyHidden of everything under it.
-        if (n.hidden !== rawHidden || n.children !== children) return false;
+        if (n.hidden !== rawHidden || (n.children !== children && !CHILDREN_NOT_SENT.has(n.uid))) return false;
         if (slots) {
             const now = n.children!;
             if (now.length !== slots.length) return false;
@@ -86,6 +120,7 @@ function walkStillHolds(walk: WidgetWalk, manager: WidgetManager): boolean {
             || b.height !== (n._absHeight ?? n.height) || o.itemId !== n.itemId || o.itemQuantity !== (n.itemQuantity ?? n.itemAmount))
             return false;
     }
+    walk.structureVersion = manager.structureVersion;
     return true;
 }
 
@@ -98,16 +133,15 @@ export function collectHelperWidgets(manager: WidgetManager): HelperWidget[] {
     // A manager without the counter (test doubles) is walked every time.
     const cacheable = typeof manager.structureVersion === "number";
     if (cacheable && previous && walkStillHolds(previous, manager)) return previous.widgets;
-    const groups = new Set([manager.rootInterface, ...[...manager.interfaceParents.values()].map(parent => parent.group)]);
+    const roots = openRoots(manager);
     const visited = new Set<WidgetNode>();
     const widgets: HelperWidget[] = [];
     const walked: WalkedWidget[] = [];
-    for (const group of groups)
-        for (const root of manager.getAllGroupRoots(group))
-            if (!visited.has(root))
-                widgets.push(collectWidgetTree(root, manager, visited, walked));
+    for (const root of roots)
+        if (!visited.has(root))
+            widgets.push(collectWidgetTree(root, manager, visited, walked));
     // Read after the walk: getAllGroupRoots may fill its cache on the way, which is no change.
-    if (cacheable) lastWalk.set(manager, { structureVersion: manager.structureVersion, widgets, walked });
+    if (cacheable) lastWalk.set(manager, { structureVersion: manager.structureVersion, roots, widgets, walked });
     return widgets;
 }
 

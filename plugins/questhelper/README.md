@@ -67,9 +67,12 @@ rarely changing parts (the scene's objects and terrain, the loaded widget tree a
 definitions) are sent in full once with a digest; the server keeps them per browser session and
 echoes what it holds (`cached`) in every result, after which the client names an unchanged section
 by digest (`reuse`) instead of resending it (QuestHelperReuse). The bridge still gets a full
-snapshot. A session that doesn't hold what the client names answers with an error, and the client
-sends everything in full again. Map squares a low-end client hasn't built are reported as unloaded
-tiles rather than failing the snapshot, and nothing is collected while no quest is selected.
+snapshot. The mouse-over text and the bank's item slots are left out of the widget tree
+(`CHILDREN_NOT_SENT`): the first is rebuilt every frame, the second can pass the 4 MB message
+limit, and the engine reads neither. The bank's items are sent as `bank`. A session that doesn't
+hold what the client names answers with an error, and the client sends everything in full again.
+Map squares a low-end client hasn't built are reported as unloaded tiles rather than failing the
+snapshot, and nothing is collected while no quest is selected.
 
 ## Settings
 

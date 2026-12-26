@@ -12,7 +12,7 @@ const ROOT = 162;
 const MODAL = 231;
 const HOST = (ROOT << 16) | 5;
 
-const manager = new WidgetManager({} as never, {
+const makeManager = (children: number[]) => new WidgetManager({} as never, {
     loadWidgetGroup(groupId: number) {
         const node = (fileId: number, parentUid = -1): any => ({
             uid: (groupId << 16) | fileId, id: (groupId << 16) | fileId, groupId, fileId, parentUid, childIndex: -1,
@@ -21,11 +21,12 @@ const manager = new WidgetManager({} as never, {
         });
         const root = node(0);
         const widgets = new Map<number, any>([[root.uid, root]]);
-        for (const child of [4, 5, 6]) widgets.set((groupId << 16) | child, node(child, root.uid));
+        for (const child of children) widgets.set((groupId << 16) | child, node(child, root.uid));
         return { root, widgets };
     },
     unloadGroup() {},
 } as never);
+const manager = makeManager([4, 5, 6]);
 manager.setRootInterface(ROOT);
 
 const find = (widgets: (HelperWidget | null)[] | undefined, uid: number): HelperWidget | undefined => {
@@ -89,11 +90,67 @@ swapped.childIndex = -1;
 swapped.fileId = 3;
 assert.equal(find(changed("a slot no longer a runtime child"), swapped.uid), undefined);
 
+// A widget created elsewhere moves the counter but leaves the walk; a mount swapped for another shows.
+manager.registerWidget({ ...swapped, uid: 0x7fff0003, childIndex: 1 });
+assert.equal(collectHelperWidgets(manager), last, "a widget outside the walked tree changes nothing");
+manager.openSubInterface(HOST, MODAL, 0);
+changed("an interface opened again");
+manager.openSubInterface(HOST, 232, 0);
+const other = changed("another interface in its place");
+assert.ok(find(other, (232 << 16) | 4) && !find(other, (MODAL << 16) | 4), "only the new one is walked");
+manager.closeSubInterface(HOST);
+changed("and closed");
+
 // The digest of a reused walk is not recomputed.
 const reuse = new SnapshotReuse();
 const snapshot: any = { widgets: last };
 const first = reuse.prepare("s", snapshot).digests?.widgets;
 reuse.accept("s", { widgets: first });
 assert.equal(reuse.prepare("s", { widgets: collectHelperWidgets(manager) } as any).reuse?.widgets, first, "the same walk is named by the held digest");
+
+// The mouse-over text of every top level is rebuilt each frame: its widgets are not sent, and new
+// ones leave the digest as it was.
+const TOPLEVELS = [[548, 5], [161, 37], [164, 69], [165, 36], [601, 132]];
+let uid = 0x7fff1000;
+const slot = (parent: any, childIndex: number, fields: object): any => ({ uid: uid++, id: parent.uid, groupId: parent.groupId,
+    fileId: -1, parentUid: parent.uid, childIndex, type: 4, x: 0, y: 0, width: 36, height: 32, hidden: false, isHidden: false, ...fields });
+for (const [group, component] of TOPLEVELS) {
+    const top = makeManager([component]);
+    top.setRootInterface(group);
+    const mouseover = top.getWidgetByUid((group << 16) | component)!;
+    const digests = new SnapshotReuse();
+    const send = (text: string) => {
+        const child = slot(mouseover, 0, { text });
+        mouseover.children = [child];
+        top.registerWidget(child);
+        const widgets = collectHelperWidgets(top);
+        assert.deepEqual(find(widgets, mouseover.uid)?.dynamicChildren, [], `${group}: the text's widgets are not sent`);
+        return digests.prepare("s", { widgets } as any);
+    };
+    digests.accept("s", { widgets: send("Walk here").digests?.widgets });
+    assert.ok(send("Walk here").reuse?.widgets, `${group}: the same text made again is not sent again`);
+    assert.ok(send("Talk-to Hans").reuse?.widgets, `${group}: nor is another text`);
+    const walk = collectHelperWidgets(top);
+    send("Walk here");
+    assert.equal(collectHelperWidgets(top), walk, `${group}: nor does it walk the tree again`);
+}
+
+// The bank's item slots are not sent either, however many there are; the open bank still is.
+const BANKMAIN = 12, BANK_ITEMS = (BANKMAIN << 16) | 12;
+const withBank = makeManager([5, 12]);
+withBank.setRootInterface(ROOT);
+withBank.openSubInterface(HOST, BANKMAIN, 0);
+const items = withBank.getWidgetByUid(BANK_ITEMS)!;
+const size = () => JSON.stringify(collectHelperWidgets(withBank)).length;
+const emptyBank = size();
+items.children = Array.from({ length: 1400 }, (_, i) => slot(items, i, { itemId: i + 1, itemQuantity: 5, opBase: "Item" }));
+for (const child of items.children) withBank.registerWidget(child!);
+assert.equal(size(), emptyBank, "a full bank adds nothing to the widget tree");
+const openBank = collectHelperWidgets(withBank);
+assert.equal(find(openBank, BANK_ITEMS)?.hidden, false, "the engine still sees the open bank");
+items.children[0]!.itemQuantity = 4;
+assert.equal(collectHelperWidgets(withBank), openBank, "a withdrawal is no change to the tree");
+withBank.closeSubInterface(HOST);
+assert.equal(find(collectHelperWidgets(withBank), BANK_ITEMS), undefined, "a closed bank is gone");
 
 console.log("quest helper widget walk reuse passed");
