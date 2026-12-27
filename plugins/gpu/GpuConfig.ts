@@ -51,6 +51,14 @@ export const GpuConfig = ConfigGroup("gpu", {
         range: { min: MIN_DRAW_DISTANCE, max: MAX_DRAW_DISTANCE },
         default: DEFAULT_DRAW_DISTANCE,
     }),
+    hideUnrelatedMaps: ConfigItem({
+        name: "Hide unrelated maps",
+        description:
+            "Hide unrelated map areas you shouldn't see. " +
+            "While 117 HD is on, its own Hide unrelated areas applies instead.",
+        position: 2,
+        default: true,
+    }),
     fpsLimit: ConfigItem({
         name: "FPS limit",
         description:

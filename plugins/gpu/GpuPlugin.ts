@@ -16,6 +16,8 @@ export interface GpuSettings {
     fxaa: boolean;
     /** Draw distance in tiles. */
     drawDistance: number;
+    /** False draws map areas that have nothing to do with the player's. Older clients ignore it. */
+    hideUnrelatedMaps: boolean;
     /** Frame-rate cap; 0 for none. */
     fpsLimit: number;
     /** The shaders' u_colorBanding: 255 is smooth, lower rounds colours into fewer steps. */
@@ -72,6 +74,7 @@ export function freshGpuDefaults(
 export function resolveGpuSettings(config: {
     antiAliasingMode: string;
     drawDistance: number;
+    hideUnrelatedMaps?: boolean;
     fpsLimit: number;
     colorBanding: number;
     /** RuneLite's fog depth: tiles in from the edge of the view; 0 is none. Wins when given. */
@@ -102,6 +105,7 @@ export function resolveGpuSettings(config: {
         msaaSamples: MSAA_SAMPLES[config.antiAliasingMode] ?? 0,
         fxaa: config.antiAliasingMode === AntiAliasingMode.FXAA,
         drawDistance,
+        hideUnrelatedMaps: config.hideUnrelatedMaps ?? true,
         fpsLimit: clamp(config.fpsLimit | 0, 0, 1000),
         // The same mapping as the dev panel's Color Banding slider.
         colorBanding: 255 - clamp(config.colorBanding | 0, 0, 100) * 2,
@@ -211,6 +215,7 @@ export class GpuPlugin extends Plugin {
         return resolveGpuSettings({
             antiAliasingMode,
             drawDistance,
+            hideUnrelatedMaps: config.hideUnrelatedMaps(),
             fpsLimit,
             colorBanding,
             fogDepth,

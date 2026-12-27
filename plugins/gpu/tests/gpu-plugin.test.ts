@@ -81,6 +81,11 @@ assert.equal(settings(AntiAliasingMode.DISABLED, { drawDistance: 5 }).drawDistan
 assert.equal(settings(AntiAliasingMode.DISABLED, { drawDistance: 500 }).drawDistance, 160);
 assert.equal(settings(AntiAliasingMode.DISABLED, { fpsLimit: -1 }).fpsLimit, 0);
 
+// RuneLite's "Hide unrelated maps": on unless switched off.
+assert.equal(GpuConfig.items.hideUnrelatedMaps.default, true);
+assert.equal(settings(AntiAliasingMode.DISABLED).hideUnrelatedMaps, true);
+assert.equal(settings(AntiAliasingMode.DISABLED, { hideUnrelatedMaps: false }).hideUnrelatedMaps, false);
+
 // Colour banding uses the dev panel's mapping: 0% is the smooth 255.
 assert.equal(settings(AntiAliasingMode.DISABLED).colorBanding, 255);
 assert.equal(settings(AntiAliasingMode.DISABLED, { colorBanding: 100 }).colorBanding, 55);
@@ -150,6 +155,23 @@ test("brightness stays one setting: the Settings slider wins on start and the op
     await manager.setPluginEnabled(GpuPlugin, true);
     assert.equal(config.getConfig(GpuConfig).brightness(), 60, "re-enabling picks up the slider value set while off");
     await manager.setPluginEnabled(GpuPlugin, false);
+});
+
+test("Hide unrelated maps reaches the renderers' settings as it is switched", async () => {
+    const events = new EventBus();
+    const config = new ConfigManager(events);
+    const manager = new PluginManager(events, config);
+    manager.getInjector().provide(CLIENT_TOKEN, { applyScreenBrightness: () => {}, getScreenBrightness: () => 50 });
+    manager.loadCorePlugins([GpuPlugin]);
+    await manager.setPluginEnabled(GpuPlugin, true);
+    const plugin = manager.getPlugin(GpuPlugin)!;
+    assert.equal(plugin.gpuSettings()?.hideUnrelatedMaps, true);
+    config.setConfigValue(GpuConfig, "hideUnrelatedMaps", false);
+    assert.equal(plugin.gpuSettings()?.hideUnrelatedMaps, false);
+    config.setConfigValue(GpuConfig, "hideUnrelatedMaps", true);
+    assert.equal(plugin.gpuSettings()?.hideUnrelatedMaps, true);
+    await manager.setPluginEnabled(GpuPlugin, false);
+    assert.equal(plugin.gpuSettings(), undefined, "off: the client's own default applies");
 });
 
 test("a picked sky colour reaches the active renderer, and an unpicked one leaves the area colour", async () => {
